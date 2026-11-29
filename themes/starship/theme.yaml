@@ -1,0 +1,315 @@
+# Tiny Bridge: a small, slightly shabby starship, played for dry humour. The twelve requests and
+# their book of petitioners, how a command ends at each edge of each meter, the words of every
+# screen, and what the model is told.
+
+id: starship
+name: Tiny Bridge
+version: 1
+
+lexicon:
+  title: TINY BRIDGE
+  ruler: Captain
+  rulers_numeral: roman
+  reign: command
+  day: Cycle
+  best: Best
+  realm: the ship
+  seat: the bridge
+  office: the command
+  item: { one: salvage, many: salvage }
+  approve: Approve
+  refuse: Refuse
+  carry: As you were
+  next: The next captain
+  retry: Hail again
+  tap: "Tap: {move}"
+  hold: "Hold: Officers"
+  chronicle: SHIP'S LOG
+  back: "tap: back"
+  news_tag: FLEET DISPATCH
+  waiting: { who: The bridge is quiet, text: Boots ring on the deck plates… }
+  over: { tag: YOUR COMMAND, who: IS OVER, text: "{end} The {nth} captain held command for {days} cycles. The log goes on." }
+  opening: Hailing the bridge…
+  unreachable: { tag: The bridge, who: is not answering, text: "Couldn't raise the bridge: {error}" }
+  story:
+    seed: "NEW MISSION: {title}"
+    part: "{title} · {part} OF {of}"
+    climax: "{title} · RED ALERT"
+    echo: "{title} · FOLLOW-UP"
+    ends: "{title} CLOSED"
+    ended: "{title} · CLOSED"
+    progress: "{title} · STAGE {part} OF {of}"
+  verdict: { approved: APPROVED, refused: DENIED }
+  won: "Salvaged for the command: {gift}"
+  saved: "{item} pulled your {meter} back from the edge."
+  reprieved: "{item} rolled that back. The log has been quietly tidied."
+  item_used: used up this command
+  entry: "{choice} (captain {reign}, cycle {day}): {outcome}"
+  choice: { approved: Approved, refused: Denied }
+  ending: "Closed: {text}"
+  items_heading: SALVAGE IN THE HOLD
+  facts_heading: ON THE RECORD
+  no_stories: Nothing in the log yet. Some visitors start a mission; later visitors see it through.
+  chronicle_opening: Opening the log…
+  chronicle_error: "Couldn't open the log: {error}"
+  facts:
+    reigned: "The {nth} captain held command for {days} cycles. {end}"
+    stepped_down: "The {nth} captain handed over the bridge after {days} cycles."
+    ended: '"{title}" closed: {outcome}'
+    chapter: "The {nth} captain closed out {chapter}, one leg of {title}."
+    major: "{title} is logged as done. The crew are on record as {epithet}."
+  major:
+    heading: "LONG HAUL: {title}"
+    herald: The Comms Officer
+    begins: "{opening} The log is calling it {title}."
+    story: "{title}, LEG {numeral}: {chapter}"
+    finale: "{title}: FINAL APPROACH"
+    won: "Leg {numeral} of {title} is done: {chapter}."
+    setback: "Setback: that mission for {chapter} is lost."
+    inherited: "The {nth} captain got {title} as far as {chapter}. It is your problem now."
+    furthest: "Nobody got {title} further than you. Noted."
+    behind: "The {nth} captain got further. They reached {chapter}."
+    complete: "{title} is done. You are {epithet}."
+    last: final approach
+    chapter_won: "{numeral}. {chapter} · closed by the {nth} captain"
+    chapter_now: "{numeral}. {chapter} · {won} of {needed} missions done"
+    chapter_ahead: "{numeral}. {chapter}"
+    finale_next: Every leg closed. Final approach is next.
+    best: "Furthest: the {nth} captain, legs closed: {won}"
+    done_heading: LONG HAULS ON RECORD
+    done: "{title}: {epithet}, {ending}"
+    ending_won: clean
+    ending_costly: with damage
+  work:
+    steward: First Officer
+    front: YOUR OFFICERS
+    quiet: No officer is on duty. The bridge runs all the same.
+    audience: FIRST OFFICER ON THE LINE
+    leave: FIRST OFFICER REQUESTS CLEARANCE
+    report: FIRST OFFICER REPORTING
+    allow: Authorise
+    deny: Deny
+    carry: Carry on
+    done: Job complete
+    ending: ends this command with honour
+    appointed: "{name} takes the post of {steward} for {title}."
+    retired: "{name}, {steward} for {title}, has been rotated home to retire."
+    completed: "The {nth} captain saw {title} through, and handed over command after {days} cycles."
+    news: "{steward} {name} reports: {activity}."
+
+meters:
+  wealth:
+    label: Credits
+    noun: the accounts
+    empty: The accounts hit zero. The crew sold the ship, and you with it.
+    full: So many credits piled up that the owners sent a nicer captain to spend them.
+  people:
+    label: Crew
+    noun: the crew
+    empty: The crew mutinied, very politely, and dropped you off at the nearest buoy.
+    full: The crew loved you so much they voted you a statue. Statues do not command ships.
+  power:
+    label: Fleet
+    noun: the fleet
+    empty: With no fleet to call on, the first pirate to pass docked and moved into your cabin.
+    full: The admirals, now stronger than the bridge, thanked you for the warships. Mutiny, with paperwork.
+  magic:
+    label: Technology
+    noun: the systems
+    empty: The last working system gave up. The ship drifts on without you at the helm, or anywhere.
+    full: The ship's mind decided it no longer needed a captain.
+
+items:
+  steady: keeps {meter} steady
+  meter_ward: once a command, hauls {meter} back from the edge
+  ward: once a command, pulls a gauge back from the edge
+  second_wind: "once a command, files one fatal mistake under 'did not happen'"
+  keepsake: a souvenir of the trip
+
+looks: [marine, scientist, trader, colonist, admiral, android, cadet, elder, smuggler, pilot, engineer, envoy]
+news_look: cadet
+
+dilemmas:
+  D01:
+    token: fix_air
+    ask: overhaul the air scrubbers on the crowded decks
+    look: colonist
+    book:
+      name: Deck Warden Ilse
+      plea: "The scrubbers on deck nine wheeze like an old dog, Captain. Fix them before somebody stops breathing."
+  D02:
+    token: sell_route
+    ask: sell a trading guild the only chart of our shortcut
+    look: trader
+    book:
+      name: Factor Lusk
+      plea: "That shortcut of yours is worth a fortune, Captain. Sell me the chart and I will never tell a soul. Except my customers."
+  D03:
+    token: amnesty
+    ask: pardon the crew caught running a still in the hydroponics bay
+    look: pilot
+    book:
+      name: Ensign Rudd
+      plea: "It was only a small still, Captain, and the whole deck was miserable. Do they really need the brig?"
+  D04:
+    token: open_classes
+    ask: open the science labs to classes for every family aboard
+    look: scientist
+    book:
+      name: Doctor Imani Vos
+      plea: "Every child aboard should know how this ship works, Captain. Give me the labs after shift and I will teach them."
+  D05:
+    token: strip_probe
+    ask: strip the old survey probe to armour the hull
+    look: marine
+    book:
+      name: Sergeant Okwu
+      plea: "That probe has not found anything in ten years, Captain. Its plating would stop a torpedo."
+  D06:
+    token: shuttle_race
+    ask: hold a shuttle race around the ship for the whole crew
+    look: cadet
+    book:
+      name: Cadet Mira Holt
+      plea: "A shuttle race, Captain! Every deck betting, every screen showing it. The crew would talk about it for months."
+  D07:
+    token: ban_ais
+    ask: switch off the home-made AIs running in the crew quarters
+    look: elder
+    book:
+      name: Old Hask
+      plea: "Those home-made minds talk to each other at night, Captain. Switch them off before they decide something."
+  D08:
+    token: print_credit
+    ask: "print extra ship's credit to cover the debts"
+    look: envoy
+    book:
+      name: Bursar Quell
+      plea: "We can simply print more credit, Captain. Everyone gets paid. It just buys a little less."
+  D09:
+    token: open_clinic
+    ask: let the android medics run an open clinic
+    look: android
+    book:
+      name: Medic Unit Seven
+      plea: "Three crew are hiding fevers so they do not miss a shift, Captain. Let me open a clinic and I will find the rest."
+  D10:
+    token: test_drive
+    ask: test the experimental jump drive while we are docked
+    look: engineer
+    book:
+      name: Engineer Pax
+      plea: "The new drive is ready, Captain. Probably. Let me fire it once while we are docked and we will know for sure."
+  D11:
+    token: scrap_relics
+    ask: break up the alien relics in the lab for their armour alloy
+    look: admiral
+    book:
+      name: Commodore Thane
+      plea: "Those alien relics are made of the best armour in the sector, Captain. The scientists can study the pieces."
+  D12:
+    token: share_rations
+    ask: "give the marines' emergency rations to the refugees in the cargo bay"
+    look: smuggler
+    book:
+      name: Captain Ree
+      plea: "I got them out alive, Captain, and now they are starving in your cargo bay. The marines have crates of rations."
+
+book_outcome:
+  approved: "{name} salutes and heads back to work."
+  refused: "{name} leaves the bridge, muttering."
+
+# The ship's own major story, logged when no outline can be written. A keystone's kind is a token.
+major_book:
+  - id: long-way-home
+    title: The Long Way Home
+    premise: A jump went wrong. The ship is somewhere no chart covers, and home is a rumour.
+    opening: The navigation computer has started answering every question with "unclear".
+    epithet: the Long Way Rounders
+    chapters:
+      - title: Where, Exactly
+        brief: a navigator who sells guesses, a probe that came back changed, and a stowaway who says she has been here before
+        keystone: { name: Navigator Pell, look: pilot, request: "I can tell you where we are, Captain. It will cost you, and I will be guessing.", kind: open_classes, serves: approve }
+      - title: The Narrows Toll
+        brief: the only way through is a corridor run by a customs guild that takes payment in crew, cargo or secrets
+        keystone: { name: Tollmaster Grieve, look: envoy, request: "Crew, cargo or secrets, Captain. The guild is not fussy about which.", kind: sell_route, serves: approve }
+      - title: Weather Below Decks
+        brief: half the crew want to stop at a habitable moon and call it home, with votes, sabotage and a petition signed in grease
+        keystone: { name: Foreman Dace, look: colonist, request: "The moon has air and soil, Captain. Let us stay. The rest of you can keep looking.", kind: amnesty, serves: refuse }
+      - title: The Beacon That Lies
+        brief: a distress call in the fleet's own codes, old and automated, is bait left over from a war nobody told the ship had ended
+        keystone: { name: Flint Carro, look: smuggler, request: "That beacon is bait, Captain. Hire my people to fly ahead and spring it for you.", kind: strip_probe, serves: approve }
+      - title: Home, Changed
+        brief: home declared the ship lost, sold its berths and put the crew's names on a memorial; the ship has to earn the right to dock
+        keystone: { name: Harbourmaster Varga, look: admiral, request: "My records say you are a memorial, Captain. Memorials do not dock. Pay the back fees and I may reconsider.", kind: fix_air, serves: approve }
+    finale:
+      name: Councillor Abara
+      look: envoy
+      request: Captain, the station votes tonight on whether you exist. Stand the whole station a round and you will probably win.
+      kind: share_rations
+      serves: approve
+      won: The station votes the ship alive by a comfortable margin. Someone quietly takes your names off the memorial.
+      costly: The ship docks, technically alive. The memorial stays up, and the condolence cards keep arriving.
+    relic: { name: The Homeward Chart, about: "Every wrong turn the ship took on the way back, drawn as one long, embarrassed line." }
+
+# The First Officers who do the work of your Claude Code sessions, one named for each.
+stewards: [Vance, Okoro, Petrova, Lindqvist, Reyes, Tanaka, Mbeki, Hollis]
+
+prompt:
+  world: a small, slightly shabby starship far from home, played for dry humour. No brands or famous people from our world.
+  voice: Visitors speak plainly and briefly, in their own voice. Give each new visitor a plain, memorable name.
+  herald: the comms officer
+  cast:
+    - a hydroponics tech
+    - a customs drone with opinions
+    - a retired fleet admiral
+    - the ship's cook
+    - a nervous junior officer
+    - an off-duty marine
+    - the night-shift cleaner
+    - a stowaway with excellent manners
+    - a mining colony foreman
+    - the ship's doctor
+    - a cargo loader
+    - a visiting inspector
+    - a homesick navigator
+    - an engineer covered in grease
+    - a chaplain from the observation deck
+    - a botanist
+    - a reactor technician
+    - a translator who knows nine languages, all slightly
+    - an alien ambassador
+    - a salvage diver
+    - the quartermaster
+    - a lonely maintenance robot
+    - a former pirate
+    - a teacher from the ship's school
+    - a gambler from the mess deck
+    - a radio astronomer
+    - an asteroid prospector
+    - the ship's barber
+    - a refugee from a quarantined moon
+    - a courier with a sealed package
+    - a xenobiologist
+    - an auditor from head office
+    - a twitchy security guard
+  hooks: a distress signal, a mutiny brewing, a strange reading on the scanners, a stowaway, a derelict that answers back
+  gifts: a salvaged device, an ally's transponder code, a star chart
+  not_people: [captain, commander, sir, crew, ship, bridge, command]
+  fallback:
+    approved: "{name} salutes and leaves satisfied."
+    refused: "{name} leaves the bridge without a word."
+  # Ideas for a major story; one is offered each time an outline is written.
+  epics:
+    - The ship's owners were bought by a company that does not believe the ship exists, and would like it to stop.
+    - Something the size of a moon has started following the ship. The science deck thinks it wants to be fed, or adopted.
+    - The fleet has signed a peace with an enemy nobody aboard has heard of, and the ship is the only one close enough to deliver it.
+    - The ship's mind has filed for independence, with paperwork, and the only court that can hear it is three systems away.
+    - A colony ship from the first wave is found drifting, crewed by the great-grandchildren of people who forgot to land.
+    - The star the ship navigates by has started dimming on a schedule, and somebody out there is charging for the light.
+    - A rival crew says the ship was won from its owners in a card game, and they have kept the winning hand to prove it.
+    - The only wormhole home has started to close, at a rate the engineers describe as rude.
+    - The Chorus, a people who speak in gravity, have gone silent along the border, and ships that cross the silence do not come back.
+    - The cargo of frozen seeds woke up early, and the orchard is spreading down the corridors toward the reactor.
+    - Every clock aboard runs a little fast, the gap grows each cycle, and soon tomorrow will arrive before today.
+    - A famous dead admiral has been brought back as a hologram, and he would like his ship back.

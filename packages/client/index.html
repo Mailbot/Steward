@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Steward</title>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Steward</h1>
+      <p id="where" class="where">Opening…</p>
+
+      <canvas id="screen" width="576" height="288" aria-label="What the glasses show" data-testid="preview-screen"></canvas>
+
+      <div class="keys" role="group" aria-label="Controls" data-testid="keys">
+        <button id="up" type="button" title="Swipe up (↑)" data-testid="keys-up-button">▲</button>
+        <button id="down" type="button" title="Swipe down (↓)" data-testid="keys-down-button">▼</button>
+        <button id="tap" type="button" title="Tap (Enter)" data-testid="keys-tap-button">Tap</button>
+        <button id="hold" type="button" title="Hold (C)" data-testid="keys-hold-button">Hold</button>
+        <button id="leave" type="button" title="Double tap" data-testid="keys-leave-button" hidden>Leave</button>
+      </div>
+
+      <section id="asked" class="asked" hidden aria-live="polite" aria-labelledby="asked-heading" data-testid="announcement">
+        <div class="bringer">
+          <canvas id="asked-face" class="face" width="16" height="16" aria-hidden="true" data-testid="announcement-face"></canvas>
+          <div class="about">
+            <h2 id="asked-heading" data-testid="announcement-heading"></h2>
+            <p id="asked-steward" class="steward" data-testid="announcement-steward"></p>
+            <p id="asked-from" class="note" data-testid="announcement-from"></p>
+          </div>
+        </div>
+        <p id="asked-label" class="note" hidden data-testid="announcement-label"></p>
+        <p id="asked-text" class="said" data-testid="announcement-text"></p>
+        <div id="asked-options" class="options" role="group" aria-label="Answers" data-testid="announcement-options"></div>
+      </section>
+
+      <details class="help" data-testid="help">
+        <summary>How to play</summary>
+        <p id="help-choose">Someone comes before you with a request. Each choice moves four meters, and a meter that empties or fills is the end. Each answer shows which meters it moves, never how far. Last as long as you can.</p>
+        <p>With the R1 ring (or the glasses' temples): <b>swipe up</b> for ▲, <b>swipe down</b> for ▼, <b>hold</b> for your sessions (the stories so far are the last row), <b>double tap</b> to leave. When an answer has something to tell, what came of it follows: <b>tap</b> to carry on. When it is over, <b>tap</b> to start again. Here, the buttons do the same, or the keys: ↑, ↓, Enter for a tap and C for a hold.</p>
+        <p>When one of your sessions needs you, its Steward comes to court with what it asks, and the game waits: <b>swipe</b> to choose an answer, <b>tap</b> to send it, <b>hold</b> to answer at the keyboard instead. While the Steward arrives the ring does nothing, so a swipe meant for a visitor cannot answer it.</p>
+        <p>While a session's court is open, what it is doing shows under the visitor's name. Once it has finished, it says so there, and a <b>tap</b> brings its report: <b>swipe</b> to scroll it, <b>tap</b> to go back (the report set aside), <b>hold</b> for your sessions. Here, each session's card shows the same, and Claude's whole reply.</p>
+      </details>
+
+      <section id="sessions" class="sessions" data-testid="sessions">
+        <h2>Sessions</h2>
+        <ul id="session-list" data-testid="sessions-list"></ul>
+        <p id="no-sessions" class="note" data-testid="sessions-none">No sessions yet.</p>
+      </section>
+
+      <form id="settings" class="settings" data-testid="settings-form">
+        <fieldset id="play-on" class="where-choice" hidden data-testid="settings-where">
+          <legend>Play on</legend>
+          <label><input type="radio" name="where" value="own" data-testid="settings-where-own-radio" /> Your own server</label>
+          <label><input type="radio" name="where" value="cloud" data-testid="settings-where-cloud-radio" /> Steward Cloud</label>
+        </fieldset>
+        <div id="own" class="group" data-testid="settings-own">
+          <label>Server <input id="server" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="http://192.168.1.20:8090" autocomplete="off" data-testid="settings-server-input" /></label>
+          <label>Token <input id="token" type="password" placeholder="(only if STEWARD_TOKEN is set)" autocomplete="off" data-testid="settings-token-input" /></label>
+        </div>
+        <div id="cloud" class="group" hidden data-testid="settings-cloud">
+          <label>Your token <input id="cloud-token" type="password" placeholder="(from signing in)" autocomplete="off" data-testid="settings-cloud-token-input" /></label>
+          <p id="sign-in" class="note" data-testid="settings-sign-in">Sign in to Steward Cloud to get your token, then put it here.</p>
+        </div>
+        <button type="submit" data-testid="settings-submit-button">Play here</button>
+        <label>Theme <select id="theme" disabled data-testid="settings-theme-select"><option>…</option></select></label>
+        <p id="theme-note" class="note" hidden></p>
+        <label>Difficulty <select id="difficulty" disabled data-testid="settings-difficulty-select"><option>…</option></select></label>
+        <p id="difficulty-note" class="note">Easy sends fewer requests that make things worse; hard sends more.</p>
+      </form>
+
+      <details id="debug" class="debug" data-testid="debug-panel">
+        <summary data-testid="debug-panel-toggle">Debug</summary>
+        <div id="debug-body" data-testid="debug-panel-body"></div>
+      </details>
+
+      <div id="log" class="log" aria-live="polite" data-testid="log"></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,317 @@
+# Dungeon Crawler World: Earth, repossessed by Quasarvision and sunk into a dungeon of descending
+# floors, broadcast live to a galaxy that cheers, bets and sponsors. Each reign is one Party
+# Leader's run, floor by floor against the countdown; the stairs only go down. Darkly comic and
+# lethal, never gory. The twelve requests and their book of petitioners, how a run ends at each
+# edge of each meter, the words of every screen, and what the model is told.
+
+id: crawl
+name: Dungeon Crawler World
+version: 1
+
+lexicon:
+  title: DUNGEON CRAWLER WORLD
+  ruler: Party Leader
+  rulers_numeral: arabic
+  reign: run
+  day: Floor
+  best: Best
+  realm: the dungeon
+  seat: the safe room
+  office: the party
+  item: { one: prize, many: prizes }
+  approve: Accept
+  refuse: Reject
+  carry: Keep crawling
+  next: The next leader
+  retry: Retune the feed
+  tap: "Tap: {move}"
+  hold: "Hold: Scouts"
+  chronicle: HIGHLIGHT REEL
+  back: "tap: back"
+  news_tag: LIVE FROM THE STUDIO
+  waiting: { who: The safe room is quiet, text: "Footsteps on the stairs, heading down…" }
+  over: { tag: YOUR RUN, who: IS OVER, text: "{end} The {nth} Party Leader got the party {days} floors down. The show goes on." }
+  opening: Going live…
+  unreachable: { tag: The feed, who: has cut out, text: "Lost the feed from the dungeon: {error}" }
+  story:
+    seed: "NEW QUEST: {title}"
+    part: "{title} · {part} OF {of}"
+    climax: "{title} · BOSS FIGHT"
+    echo: "{title} · CALLBACK"
+    ends: "{title} CLEARED"
+    ended: "{title} · CLEARED"
+    progress: "{title} · ROOM {part} OF {of}"
+  verdict: { approved: ACCEPTED, refused: REJECTED }
+  won: "Out of the loot box: {gift}"
+  saved: "{item} saved your {meter} at the buzzer."
+  reprieved: "{item} rewound that. The editors cut it from the broadcast."
+  item_used: used up this run
+  entry: "{choice} (leader {reign}, floor {day}): {outcome}"
+  choice: { approved: Accepted, refused: Rejected }
+  ending: "Final cut: {text}"
+  items_heading: "THE PARTY'S PRIZES"
+  facts_heading: AS SEEN ON SCREEN
+  no_stories: No quests yet. Some visitors start one; later visitors see it through.
+  chronicle_opening: Rolling the highlights…
+  chronicle_error: "The highlight reel jammed: {error}"
+  facts:
+    reigned: "The {nth} Party Leader got the party {days} floors down. {end}"
+    stepped_down: "The {nth} Party Leader handed the party on after {days} floors."
+    ended: '"{title}" cleared: {outcome}'
+    chapter: "The {nth} Party Leader saw {chapter} through, an episode of {title}."
+    major: "{title} is in the can. The party is billed as {epithet}."
+  major:
+    heading: "THIS SEASON: {title}"
+    herald: Orsino Spangle
+    begins: "{opening} This season on Dungeon Crawler World: {title}!"
+    story: "{title}, EPISODE {numeral}: {chapter}"
+    finale: "{title}: THE SEASON FINALE"
+    won: "Episode {numeral} of {title} is in the can: {chapter}."
+    setback: "Setback: that quest for {chapter} never made it to air."
+    inherited: "The {nth} Party Leader got {title} as far as {chapter}. The cameras are on you now."
+    furthest: "Nobody took {title} deeper than you. The fans noticed."
+    behind: "The {nth} Party Leader got further. They reached {chapter}."
+    complete: "{title} wraps. You are {epithet}."
+    last: the season finale
+    chapter_won: "{numeral}. {chapter} · cleared by the {nth} leader"
+    chapter_now: "{numeral}. {chapter} · {won} of {needed} quests cleared"
+    chapter_ahead: "{numeral}. {chapter}"
+    finale_next: Every episode is in the can. The season finale is next.
+    best: "Furthest: the {nth} leader, episodes cleared: {won}"
+    done_heading: SEASONS IN THE ARCHIVE
+    done: "{title}: {epithet}, {ending}"
+    ending_won: to a standing ovation
+    ending_costly: to stunned silence
+  work:
+    steward: Scout
+    front: YOUR SCOUTS
+    quiet: No scout is out ahead. The party holds the safe room all the same.
+    audience: SCOUT ON THE COMMS
+    leave: THE SCOUT NEEDS YOUR CALL
+    report: THE SCOUT CHECKS IN
+    allow: Go ahead
+    deny: Hold back
+    carry: Keep scouting
+    done: Job's done
+    ending: ends this run with a standing ovation
+    appointed: "{name} heads out ahead as {steward} for {title}."
+    retired: "{name}, {steward} for {title}, has hung up the map and joined the reserves."
+    completed: "The {nth} Party Leader saw {title} through, and took a bow after {days} floors."
+    news: "{steward} {name} on the comms: {activity}."
+
+meters:
+  wealth:
+    label: Loot
+    noun: the loot
+    empty: The loot ran dry. Nobody sells bread on credit this far down, and the party starved on the stairs.
+    full: The party's loot shone on every screen in the galaxy. Every crawler on the floor came for it at once, and you were sitting on top.
+  people:
+    label: Party
+    noun: the party
+    empty: The party drifted off, one survivor at a time. A leader with nobody behind them is just a crawler, and the mobs can count.
+    full: So many survivors joined that the party put everything to a vote. It voted you onto the reserves, with a cushion.
+  power:
+    label: Gear
+    noun: the gear
+    empty: The last blade snapped and the last shield split. The next mob barely had to try.
+    full: The fighters grew so heavily armed that they decided the party no longer needed a talker at the front.
+  magic:
+    label: Ratings
+    noun: the ratings
+    empty: The ratings hit zero. Quasarvision cancelled you mid-floor, and the dungeon does not do reruns.
+    full: You became the biggest star on the show, so Quasarvision sent its hunters after you, live, in prime time.
+
+items:
+  steady: keeps {meter} steady
+  meter_ward: once a run, saves {meter} at the buzzer
+  ward: once a run, snatches the party back from any edge
+  second_wind: once a run, edits one fatal mistake out of the broadcast
+  keepsake: a collectible from the show
+
+looks: [brawler, mage, scout, medic, tinkerer, survivor, shopkeeper, guide, host, hunter, goblin, sponsor]
+news_look: host
+
+dilemmas:
+  D01:
+    token: join_guild
+    ask: pay the dues to join a crawlers' guild and share its forge and bunks
+    look: guide
+    book:
+      name: Guide Harrow Finch
+      plea: "A guild shares its forge and its bunks, leader. The dues are steep. Crawling without one is steeper."
+  D02:
+    token: sponsor_slogans
+    ask: take a sponsor deal that has the party say its slogans on camera
+    look: sponsor
+    book:
+      name: Agent Sorrel Vane
+      plea: "My client pays handsomely, leader. Your party need only mention the soup. Every time anyone speaks."
+  D03:
+    token: free_prisoners
+    ask: set free the talking mobs the party took prisoner
+    look: goblin
+    book:
+      name: Nibwick
+      plea: "We only bit the ones who kicked us, leader. Let us go, and we tell every goblin below that you are a nice one."
+  D04:
+    token: spell_lessons
+    ask: pay for flashy spell lessons for the whole party
+    look: mage
+    book:
+      name: Fennick the Bright
+      plea: "Fire, leader. Big, bright, camera-friendly fire. Pay for the lessons and every one of us can throw it."
+  D05:
+    token: plain_armour
+    ask: swap the party's flashy costumes for plain, heavy armour
+    look: hunter
+    book:
+      name: Hunter Kessa Rook
+      plea: "I have hunted dozens like you, leader, and the sparkly ones are the easiest. Plain armour. Trust a professional."
+  D06:
+    token: sparring_night
+    ask: hold a sparring tournament in the safe room, with prizes for the winners
+    look: brawler
+    book:
+      name: Big Dunmore
+      plea: "A sparring night, leader! Prizes for the winners, bruises for the rest. We would all fight better for it."
+  D07:
+    token: quiet_route
+    ask: take the quiet back stairs, where the cameras barely reach
+    look: scout
+    book:
+      name: Tally Marsh
+      plea: "There is a back stair with hardly a camera on it, leader. Dull as a ditch, and safe as one too."
+  D08:
+    token: sell_spares
+    ask: "sell the party's spare weapons to the floor's shopkeeper"
+    look: shopkeeper
+    book:
+      name: Ambrose Tull
+      plea: "Spare blades only weigh you down, leader. I pay a fair price. Fair for me, anyway."
+  D09:
+    token: field_hospital
+    ask: pay for a field hospital in the safe room, open to any crawler on the floor
+    look: medic
+    book:
+      name: Medic Ines Calloway
+      plea: "Half the floor is limping, leader. Fund me a ward and I will patch up every one of them. The viewers will weep."
+  D10:
+    token: prime_time_boss
+    ask: "take the host's offer to fight a boss live, in prime time"
+    look: host
+    book:
+      name: Orsino Spangle
+      plea: "Prime time, leader! One boss, one party and a galaxy watching. Some of you might even come back."
+  D11:
+    token: melt_trophies
+    ask: "melt the party's trophies and achievement medals into blades"
+    look: tinkerer
+    book:
+      name: Tinker Wendell Bray
+      plea: "Those trophies are good steel going to waste, leader. Let me melt them down, and I can sell the gilt besides."
+  D12:
+    token: share_potions
+    ask: "give the fighters' healing potions to a stranded party of strangers"
+    look: survivor
+    book:
+      name: Dot Hargreaves
+      plea: "Our party was wiped out on the floor above, leader. Three of us left, and your fighters wear potions by the beltful."
+
+book_outcome:
+  approved: "{name} gives the nearest camera a thumbs up and heads back down the hall."
+  refused: "{name} storms out of the safe room, complaining to a camera."
+
+# The show's own season, broadcast when no outline can be written. A keystone's kind is a token.
+major_book:
+  - id: exit-clause
+    title: The Exit Clause
+    premise: Quasarvision has offered one party's reserves a way out of the dungeon, by contract, and every line of the contract is a trap.
+    opening: "Folks, this season one lucky party wins its reserves a way out! Terms and conditions apply. So many terms."
+    epithet: the Small Print Readers
+    chapters:
+      - title: Terms and Conditions
+        brief: the contract runs to a thousand pages in a guild cant that changes on every floor, and only one disgraced guide can read it
+        keystone: { name: Guide Lemuel Vasko, look: guide, request: "The contract is written in old guild cant, leader. Pay a guild with a library to take us in, and I will find every trap in it.", kind: join_guild, serves: approve }
+      - title: A Sponsor's Bond
+        brief: the exit needs a sponsor to post a bond, and every sponsor on offer wants something the party would rather not give
+        keystone: { name: Agent Pomona Fairweather, look: sponsor, request: "Let my client pay your bond, leader. Your party need only wear our logo. On their faces.", kind: sponsor_slogans, serves: refuse }
+      - title: The Rival Party
+        brief: a famous rival party wants the exit for its own reserves, and offers to settle it the way the show likes best, in a ring
+        keystone: { name: Dagny Strand, look: brawler, request: "My party wants that exit too, leader. Hold a tournament, winner takes it, and may the best brawler win. That is me.", kind: sparring_night, serves: approve }
+      - title: Open Season
+        brief: the network has sold off-world hunters tickets to the exit floor, and told them the party is the prize
+        keystone: { name: Hunter Brisk Malone, look: hunter, request: "I bought a ticket to hunt you, leader. Lose the sparkly costumes and I might lose interest.", kind: plain_armour, serves: approve }
+      - title: The Last Stair
+        brief: the exit is a door at the foot of a stair that falls away behind the party, and the door only opens for a party that leaves nobody behind
+        keystone: { name: Gran Ottilie Marsh, look: survivor, request: "Do not leave the slow ones behind, leader. That door counts heads, and so do I.", kind: share_potions, serves: approve }
+    finale:
+      name: Orsino Spangle
+      look: host
+      request: "Leader! One last boss stands between your reserves and the exit, live in prime time. Fight it, and the galaxy will never forget you!"
+      kind: prime_time_boss
+      serves: refuse
+      won: You read the last line of the small print aloud on air. The boss fight would have voided the clause, so the door opens, the network fumes and the galaxy cheers.
+      costly: The boss falls and the ratings soar. The door opens just wide enough for a camera, and the contract renews itself for another season.
+    relic: { name: The Last Page of the Contract, about: "The page with the loophole on it, framed. Quasarvision's lawyers want it back, desperately." }
+
+# The Scouts who do the work of your Claude Code sessions, out ahead on the comms, one named for each.
+stewards: [Wren, Sable, Juniper, Tiko, Nettle, Marlo, Briar, Corrie]
+
+prompt:
+  world: "a lethal game show broadcast live to the galaxy. A galactic entertainment network, Quasarvision, repossessed the Earth, and overnight its cities sank into a vast dungeon of descending floors. Survivors crawl down floor by floor against each floor's countdown, past mobs, bosses, traps and shopkeepers, while viewers cheer, bet and sponsor, and loot boxes rain down for every achievement. The stairs only go down. The host is Orsino Spangle. Darkly comic and deadly, never gory. No brands, famous people, or names from existing games or books."
+  voice: Visitors speak plainly and briefly, in their own voice, with gallows humour; the stakes are real, and they know the cameras are on them. Give each new visitor a plain, memorable name.
+  herald: the host
+  cast:
+    - a vanguard who holds the line for the fragile
+    - a striker who fights over every scrap of loot
+    - a controller who bends the terrain to trap crowds of mobs
+    - a medic close to burning out
+    - a navigator with a hand-drawn map of the floor
+    - a quartermaster who hoards everything
+    - the party's face, who charms the fans and the sponsors
+    - an injured crawler on the reserves
+    - a novice on their very first floor
+    - a crawler and her pet beetle, which is the size of a pony
+    - a shopkeeper behind a barred hatch
+    - a game guide who knows more than they say
+    - an off-world hunter on a package holiday
+    - a sponsor's agent with a contract and an exit clause
+    - a talking goblin who wants a better deal
+    - a mob who will not fight, on principle
+    - a stagehand from the show
+    - a camera drone operator with a conscience
+    - a rival party's leader
+    - a crawler who used to be an accountant
+    - a retired floor boss
+    - the bartender of a safe room
+    - a guild clerk with a ledger
+    - an off-world bookmaker taking bets on the party
+    - a superfan who won a trip to the dungeon
+    - a trap designer employed by the network
+    - a lost child from the floor above
+    - a lawyer for the network
+    - a crawler who keeps a diary of every achievement
+    - the show's costume designer
+    - a union representative for the mobs
+    - a treasure chest that is not entirely a treasure chest
+    - a crawler who swears the stairs talk to her
+  hooks: a floor countdown about to hit zero, a new rule announced by the host, a safe room that has tightened its rules, a sponsor's offer with an exit clause, a talking mob with a grudge, a rival party, a loot box with someone else's name on it
+  gifts: a sponsored loot box, a gold-tier loot box from the fans, a guild's favour, a map of the next floor
+  not_people: [party leader, leader, party, crawlers, dungeon, safe room, viewers, show, quasarvision]
+  fallback:
+    approved: "{name} gives the nearest camera a thumbs up."
+    refused: "{name} walks off without a word, which the editors will fix."
+  # Ideas for a season; one is offered each time an outline is written.
+  epics:
+    - Quasarvision has been bought by a rival network that wants the show to be about cooking, and the mobs have been told to stop fighting and start judging.
+    - A floor has appeared between two floors, missing from every guide, and everyone who steps onto it hears applause from nowhere.
+    - Orsino Spangle has vanished mid-broadcast, and his stand-in is a mob who has read the rulebook very, very carefully.
+    - The viewers have voted to flood the next floor early, and someone in the party rigged the vote.
+    - A sponsor has gone bankrupt mid-season, and its unpaid loot boxes have started opening themselves, very angrily.
+    - The stairs down have stopped appearing, and the countdown has not stopped with them.
+    - The dungeon's oldest boss wants to retire, and has chosen the Party Leader to take over the job.
+    - A rumour says the bottom floor has a door marked Exit, and the network has started fining anyone who repeats it.
+    - Every safe room on the floor has started charging rent, and the landlord appears to be the dungeon itself.
+    - Fans have built a shrine to the party on a moon far away, and its priests want a vote on everything the party does.
+    - The mobs of the lower floors want to unionise, and the party has been asked to carry their demands to the network.
+    - An off-world hunter has fallen hopelessly in love with the party's medic, live on air, and the ratings will not let the pair of them forget it.

@@ -1,0 +1,314 @@
+# The Crooked Crown: a whimsical fantasy kingdom. The twelve requests and their book of petitioners, how
+# a reign ends at each edge of each meter, the words of every screen, and what the model is told.
+
+id: fantasy
+name: The Crooked Crown
+version: 1
+
+lexicon:
+  title: CROOKED CROWN
+  ruler: Ruler
+  rulers_numeral: roman
+  reign: reign
+  day: Day
+  best: Best
+  realm: the realm
+  seat: the throne room
+  office: the crown
+  item: { one: treasure, many: treasures }
+  approve: Approve
+  refuse: Refuse
+  carry: Carry on
+  next: The next ruler
+  retry: Try again
+  tap: "Tap: {move}"
+  hold: "Hold: Stewards"
+  chronicle: CHRONICLE of the realm
+  back: "tap: back"
+  news_tag: NEWS FROM THE REALM
+  waiting: { who: The hall is quiet, text: Someone is climbing the stairs… }
+  over: { tag: YOUR REIGN, who: IS OVER, text: "{end} The {nth} ruler reigned {days} days. The realm remembers." }
+  opening: Opening the throne room…
+  unreachable: { tag: The throne room, who: is out of reach, text: "Couldn't reach the throne room: {error}" }
+  story:
+    seed: "A NEW STORY: {title}"
+    part: "{title} · {part} OF {of}"
+    climax: "{title} · CLIMAX"
+    echo: "{title} · BACK ABOUT IT"
+    ends: "{title} ENDS"
+    ended: "{title} · ENDED"
+    progress: "{title} · PART {part} OF {of}"
+  verdict: { approved: APPROVED, refused: REFUSED }
+  won: "Won for the crown: {gift}"
+  saved: "{item} kept your {meter} from ruin."
+  reprieved: "{item} undid that blunder. The throne is still yours."
+  item_used: spent this reign
+  entry: "{choice} (ruler {reign}, day {day}): {outcome}"
+  choice: { approved: Approved, refused: Refused }
+  ending: "Ending: {text}"
+  items_heading: THE CROWN'S TREASURES
+  facts_heading: THE REALM REMEMBERS
+  no_stories: No stories yet. Some visitors begin one; later visitors carry it on.
+  chronicle_opening: Opening the chronicle…
+  chronicle_error: "Couldn't read the chronicle: {error}"
+  facts:
+    reigned: "The {nth} ruler reigned {days} days. {end}"
+    stepped_down: "The {nth} ruler stepped down after {days} days."
+    ended: '"{title}" ended: {outcome}'
+    chapter: "The {nth} ruler saw {chapter} through, a chapter of {title}."
+    major: "{title} was finished at last. The line is called {epithet}."
+  major:
+    heading: "THE LONG TALE: {title}"
+    herald: The Royal Herald
+    begins: "{opening} So begins {title}."
+    story: "{title}, {numeral}: {chapter}"
+    finale: "{title}: THE LAST OF IT"
+    won: "Chapter {numeral} of {title} is done: {chapter}."
+    setback: "A setback in {chapter}: that story is lost."
+    inherited: "The {nth} ruler carried {title} as far as {chapter}. It falls to you."
+    furthest: "You took {title} further than any ruler before you."
+    behind: "The {nth} ruler got further. They reached {chapter}."
+    complete: "{title} is finished. Your line: {epithet}."
+    last: the very last of it
+    chapter_won: "{numeral}. {chapter} · done by the {nth} ruler"
+    chapter_now: "{numeral}. {chapter} · {won} of {needed} stories won"
+    chapter_ahead: "{numeral}. {chapter}"
+    finale_next: All five chapters done. Only the last of it is left.
+    best: "Furthest: the {nth} ruler, chapters done: {won}"
+    done_heading: TALES THE REALM HAS FINISHED
+    done: "{title}: {epithet}, {ending}"
+    ending_won: and well
+    ending_costly: at a price
+  work:
+    steward: Steward
+    front: YOUR STEWARDS
+    quiet: No Steward is at work. The court sits all the same.
+    audience: THE STEWARD SEEKS AN AUDIENCE
+    leave: THE STEWARD ASKS YOUR LEAVE
+    report: THE STEWARD REPORTS
+    allow: Grant leave
+    deny: Refuse leave
+    carry: Carry on
+    done: The work is done
+    ending: ends this reign with honour
+    appointed: "{name} is appointed {steward} for {title}."
+    retired: "{name}, {steward} for {title}, has moved on in old age."
+    completed: "The {nth} ruler saw {title} done, and laid down the crown after {days} days."
+    news: "Word from {steward} {name}: {activity}."
+
+meters:
+  wealth:
+    label: Gold
+    noun: the treasury
+    empty: "The money ran out. Your creditors took the crown first, then the castle, then you."
+    full: "Your vaults grew so full that a dragon smelled the gold three kingdoms away, and came to visit."
+  people:
+    label: People
+    noun: the people
+    empty: "The people left, village by village, until you ruled a kingdom of empty roads."
+    full: "The people loved you to distraction. They crowned your favourite goose in your honour, and the goose kept the job."
+  power:
+    label: Army
+    noun: the army
+    empty: "Your last soldier went home to grow turnips. The goblins noticed first."
+    full: "Your army grew too big to feed and too proud to ask. It marched off to conquer somewhere else, and took you along as its mascot."
+  magic:
+    label: Magic
+    noun: the magic
+    empty: "The magic drained out of the land. The well stopped granting wishes, and the castle sank quietly into the swamp it was built on."
+    full: "Magic flooded the realm. Your throne grew legs and walked off into the hills, with you still sitting on it."
+
+items:
+  steady: steadies {meter}
+  meter_ward: once a reign, rescues {meter} from the brink
+  ward: once a reign, keeps a bar from its edge
+  second_wind: once a reign, undoes a blunder that would lose you the throne
+  keepsake: part of the tale
+
+looks: [soldier, wizard, merchant, farmer, noble, priest, child, elder, rogue, sailor, smith, herald]
+news_look: herald
+
+dilemmas:
+  D01:
+    token: mend_bridge
+    ask: rebuild the old stone bridge into the market town
+    look: smith
+    book:
+      name: Mason Bertil
+      plea: "The bridge sags a little more every market day, Majesty. One cart too many and we all go swimming."
+  D02:
+    token: salt_charter
+    ask: sell one guild the sole right to trade salt
+    look: merchant
+    book:
+      name: Guildmaster Orrin
+      plea: "Give my guild the salt trade, Majesty, and a chest of silver comes to the palace every spring."
+  D03:
+    token: pardon_poachers
+    ask: pardon the villagers caught poaching in the royal forest
+    look: farmer
+    book:
+      name: Goodwife Hettie
+      plea: "They took two deer because their children were hungry, Majesty. Must they hang for it?"
+  D04:
+    token: open_school
+    ask: open a school of letters and lore for any child who comes
+    look: wizard
+    book:
+      name: Magister Hollin
+      plea: "Half the realm cannot read a signpost, Majesty. Give me a hall and I will teach anyone who walks in."
+  D05:
+    token: fell_grove
+    ask: cut down the old moon-grove to build a palisade
+    look: soldier
+    book:
+      name: Captain Brannoch
+      plea: "Those trees would make a wall no raider could climb, Majesty. The druids will complain. Druids always complain."
+  D06:
+    token: joust
+    ask: hold a great jousting tournament in the capital
+    look: noble
+    book:
+      name: Lord Aldous Fane
+      plea: "Knights from three kingdoms, Majesty, banners on every tower. The town would talk of nothing else for a year."
+  D07:
+    token: ban_seers
+    ask: ban fortune-tellers from the markets
+    look: priest
+    book:
+      name: Abbot Corwin
+      plea: "The seers sell false hope by the penny, Majesty. The markets would be quieter and richer without them."
+  D08:
+    token: clip_coins
+    ask: mix copper into the silver coins
+    look: rogue
+    book:
+      name: Mintmaster Ebbe
+      plea: "A little copper in every coin, Majesty, and no one need ever know. Well. Hardly anyone."
+  D09:
+    token: healing_house
+    ask: let the herb-witches open a house of healing
+    look: elder
+    book:
+      name: Old Mother Wren
+      plea: "Fever took nine in the low town this month, Majesty. Give us a roof and we will save the next nine."
+  D10:
+    token: wake_golem
+    ask: let the alchemists wake the clay giant under the old keep
+    look: wizard
+    book:
+      name: Alchemist Ysolde
+      plea: "The clay giant sleeps under the old keep, Majesty. Wake it and it will do the work of a thousand. Probably."
+  D11:
+    token: silver_spears
+    ask: "melt the temple's moon-silver into spearheads"
+    look: smith
+    book:
+      name: Armourer Gauld
+      plea: "Moon-silver cuts what steel cannot, Majesty. The priests can pray over plain plates."
+  D12:
+    token: winter_stores
+    ask: "give the army's winter stores to the flooded villages"
+    look: child
+    book:
+      name: Little Pip
+      plea: "The river took our house and all our grain, Majesty. The soldiers have barns full of bread."
+
+book_outcome:
+  approved: "{name} bows low and leaves content."
+  refused: "{name} leaves the hall, disappointed."
+
+# The realm's own major story, told when no outline can be written. A keystone's kind is a slot.
+major_book:
+  - id: drowned-capital
+    title: The Drowned Capital
+    premise: The old capital lies under the lake, with the crown your line is meant to wear. The water has been falling.
+    opening: The lake is lower this spring. Fishermen say they can see rooftops.
+    epithet: the Bell-Raisers
+    chapters:
+      - title: Tide-Maps
+        brief: a heretic monk holds the only maps of the streets below, and wants a pardon for things he won't name
+        keystone: { name: Brother Ansel, look: priest, request: "Pardon me and the maps are yours. Don't ask what for.", kind: D03, serves: approve }
+      - title: The River's Price
+        brief: the river spirits own the lake by an old bargain; they want something back, and they are very literal about it
+        keystone: { name: The Ferrywoman, look: elder, request: "The river remembers what it was promised. So should you.", kind: D04, serves: approve }
+      - title: Other Claimants
+        brief: descendants of the drowned dynasty arrive, each with a ring, a story and a small army
+        keystone: { name: Lady Merrow, look: noble, request: "The crown is mine by blood. Step aside and keep your head.", kind: D03, serves: refuse }
+      - title: Raising the Bells
+        brief: the cathedral bells must ring again before the gates will open, and the lake does not like letting things go
+        keystone: { name: Master Hob, look: smith, request: "Give me iron and men and I'll lift every bell in a week.", kind: D01, serves: approve }
+      - title: A Crown Under Water
+        brief: the crowning must happen where the old kings were crowned, whether the water agrees or not
+        keystone: { name: The Last Abbot, look: priest, request: "Kneel where they knelt. The water will part, or it won't.", kind: D10, serves: approve }
+    finale:
+      name: The Drowned King
+      look: elder
+      request: I have kept your crown dry for three hundred years. Come down and take it, and everything that comes with it.
+      kind: D10
+      serves: approve
+      won: The bells ring across the lake for the first time in three hundred years. Fishermen swear the water bowed.
+      costly: The bells ring, cracked and slow. The crown is yours, and the lake will want paying for it.
+    relic: { name: The Drowned Crown, about: "Raised from the lake's floor, still dripping. It fits, which is worrying." }
+
+# The Stewards who do the work of your Claude Code sessions, one named for each.
+stewards: [Aldric, Mirelle, Osric, Tamsin, Godric, Hesper, Bartholomew, Wynn]
+
+prompt:
+  world: a whimsical fantasy kingdom.
+  voice: Give each new visitor a plain, memorable name (not alliterative, not a jester).
+  herald: a herald
+  cast:
+    - a fisherwoman from the coast
+    - a dwarf miner
+    - a travelling scholar
+    - a shepherd boy
+    - a retired general
+    - a nervous young clerk
+    - an elven ambassador
+    - a beekeeper
+    - a toll-bridge troll
+    - a widowed innkeeper
+    - a ship captain
+    - a hedge witch
+    - the court astronomer
+    - a blacksmith
+    - a pilgrim
+    - a famous bard
+    - a goblin trader
+    - a lighthouse keeper
+    - the stablemaster
+    - an orphaned noble girl
+    - a monk from the mountains
+    - a cartographer
+    - the royal cook
+    - a bounty hunter
+    - the palace gardener
+    - a very polite giant
+    - a rat-catcher
+    - a weaver
+    - an exiled prince
+    - a tax collector
+    - a river ferryman
+    - a guild master
+    - a frontier scout
+  hooks: a mystery, a feud, a prophecy, a creature, a stranger with a secret
+  gifts: a relic, an ally's token, a blessing
+  not_people: [ruler, king, queen, crown, your majesty, majesty, citizens, people]
+  fallback:
+    approved: "{name} leaves, well pleased."
+    refused: "{name} leaves without a word."
+  # Ideas for a major story; one is offered each time an outline is written.
+  epics:
+    - Three hundred years ago a dragon lent the realm its weight in gold. The note has come due, with interest, and the dragon has brought a lawyer.
+    - The moon rises a little lower every night, and the court astronomer says it is coming to visit.
+    - Every cat in the kingdom left on the same night. A letter has arrived listing their terms.
+    - The old wizard who kept the realm's weather sealed in jars has died, and the jars have started to rattle.
+    - A forest is walking toward the capital, one field a week, and nobody knows what it wants when it gets there.
+    - The first king's will turns up inside a wall, and it leaves the whole kingdom to a goose farmer's family.
+    - The fairy court says the realm was only ever lent to people, and the lease runs out at midsummer.
+    - Every clock and bell tower in the kingdom stopped at the same minute, and days have started to stick together.
+    - The giants asleep under the northern hills are waking, one snore at a time, and they will wake up hungry.
+    - A mapmaker finds a valley inside the kingdom that is on no map, and everyone who walks into it comes back younger.
+    - The royal line's ancient curse finally arrives, by post, with a note apologising for the delay.
+    - The sea has politely asked for the coast back, and sent an ambassador who drips on the carpets.

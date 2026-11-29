@@ -1,0 +1,15 @@
+# Only the workspace and the themes go into the build; nothing else is sent.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!tsconfig.json
+!vitest.config.ts
+!packages/
+!tools/
+!themes/
+**/node_modules
+**/dist
+**/build
+**/.tmp
+*.ehpk

@@ -1,0 +1,16 @@
+{
+  "name": "@steward/tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The steward command: theme checks, contact sheets and the terminal player.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@steward/art": "0.1.0",
+    "@steward/engine": "0.1.0",
+    "@steward/server": "0.1.0"
+  }
+}

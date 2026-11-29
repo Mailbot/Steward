@@ -1,0 +1,89 @@
+# Steward, ready to play:
+#
+#   docker compose up -d           the game, Ollama, and the model (pulled the first time)
+#   docker compose up -d steward   the game alone, with an Ollama you already run (set OLLAMA_HOST)
+#
+# Then open http://<this computer's address>:8090 on your phone, or put it on the glasses (README.md).
+# Settings: copy .env.example to .env. With an NVIDIA GPU, add the GPU file:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+
+name: steward
+
+services:
+  # The game's server, its themes and the glasses app, on one port.
+  steward:
+    build:
+      context: .
+      args:
+        # Steward Cloud's address, offered in the app's settings (blank: not offered).
+        STEWARD_CLOUD: ${STEWARD_CLOUD:-}
+    image: ${STEWARD_IMAGE:-steward:latest}
+    restart: unless-stopped
+    ports:
+      - "${STEWARD_PORT:-8090}:8090"
+    environment:
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://ollama:11434}
+      # Blank: llama3.2 on Ollama, gpt-4.1-mini on an OpenAI-style API.
+      STEWARD_MODEL: ${STEWARD_MODEL:-}
+      # ollama, or openai for an OpenAI-style API (OpenAI, Azure OpenAI and the like).
+      STEWARD_MODEL_API: ${STEWARD_MODEL_API:-ollama}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      STEWARD_THEME: ${STEWARD_THEME:-fantasy}
+      STEWARD_DIFFICULTY: ${STEWARD_DIFFICULTY:-normal}
+      # Set it, and every API call needs it (the glasses' app keeps it once it's given).
+      STEWARD_TOKEN: ${STEWARD_TOKEN:-}
+      STEWARD_STALL_MS: ${STEWARD_STALL_MS:-15000}
+      # The other tuning knobs (README.md, Settings); blank keeps the server's default.
+      STEWARD_QUEUE: ${STEWARD_QUEUE:-}
+      STEWARD_NUM_PREDICT: ${STEWARD_NUM_PREDICT:-}
+      STEWARD_KEEP_ALIVE: ${STEWARD_KEEP_ALIVE:-}
+      STEWARD_MIN_ANSWER_MS: ${STEWARD_MIN_ANSWER_MS:-}
+      STEWARD_PAUSE_MINUTES: ${STEWARD_PAUSE_MINUTES:-}
+      STEWARD_ECHO: ${STEWARD_ECHO:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    volumes:
+      # Each theme's realm, kept across rulers and restarts, and custom themes in themes/<id>/.
+      - data:/data
+    extra_hosts:
+      # An Ollama on this computer itself: OLLAMA_HOST=http://host.docker.internal:11434
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # The local model that writes each visitor. No model (or still downloading): the theme's own
+  # petitioners, after a moment.
+  ollama:
+    image: ollama/ollama:${OLLAMA_VERSION:-0.40.5}
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Pulls STEWARD_MODEL into Ollama, then stops (it's quick once the model's there).
+  ollama-pull:
+    image: ollama/ollama:${OLLAMA_VERSION:-0.40.5}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${STEWARD_MODEL:-llama3.2}"]
+    restart: "no"
+
+volumes:
+  data:
+  ollama:

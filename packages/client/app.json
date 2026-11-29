@@ -1,0 +1,17 @@
+{
+  "package_id": "dev.steward.g2",
+  "edition": "202601",
+  "name": "Steward",
+  "version": "2.0.0",
+  "min_app_version": "2.2.10",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Steward plays on your own Steward server or on Steward Cloud: it reads the game there and sends your choices to it.",
+      "whitelist": []
+    }
+  ],
+  "supported_languages": ["en"]
+}

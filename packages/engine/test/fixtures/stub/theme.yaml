@@ -1,0 +1,165 @@
+# A theme of nonsense words, for tests. Any real setting word in a prompt or a screen built under
+# it came from somewhere other than the theme.
+
+id: stub
+name: Blorp Quazz
+version: 1
+
+lexicon:
+  title: BLORP QUAZZ
+  ruler: Zib
+  rulers_numeral: arabic
+  reign: zibdom
+  day: Snorb
+  best: Flarn
+  realm: the Wubble
+  seat: the Plonk
+  office: the Zibhat
+  item: { one: glimmet, many: glimmets }
+  approve: Yarp
+  refuse: Narp
+  carry: Onwub
+  next: Neozib
+  retry: Againo
+  tap: "Tup: {move}"
+  hold: "Holb: Zibbers"
+  chronicle: GREBBIT
+  back: "tup: bakko"
+  news_tag: FLUMPO
+  waiting: { who: Shushy Plonk, text: Tippa tappa… }
+  over: { tag: ZIBDOM, who: KAPUT, text: "{end} Zib {nth}, {days} snorbs. Wubble grebbits." }
+  opening: Opo plonko…
+  unreachable: { tag: Plonko, who: farfar, text: "Nop plonko: {error}" }
+  story:
+    seed: "NEWWO: {title}"
+    part: "{title} · {part}/{of}"
+    climax: "{title} · ZENNO"
+    echo: "{title} · BAKWUB"
+    ends: "{title} FINNO"
+    ended: "{title} · FINNO"
+    progress: "{title} · {part}/{of}"
+  verdict: { approved: YARPED, refused: NARPED }
+  won: "Gotto: {gift}"
+  saved: "{item} savo {meter}."
+  reprieved: "{item} unzibbo."
+  item_used: usedo
+  entry: "{choice} (zib {reign}, snorb {day}): {outcome}"
+  choice: { approved: Yarped, refused: Narped }
+  ending: "Finno: {text}"
+  items_heading: GLIMMETS
+  facts_heading: WUBBLE GREBBITS
+  no_stories: Nunno grebbits.
+  chronicle_opening: Opo grebbit…
+  chronicle_error: "Nop grebbit: {error}"
+  facts:
+    reigned: "Zib {nth} zibbo {days} snorbs. {end}"
+    stepped_down: "Zib {nth} plippo, {days} snorbs."
+    ended: '"{title}" finno: {outcome}'
+    chapter: "Zib {nth} chappo {chapter} ov {title}."
+    major: "{title} donzo. Zibs iz {epithet}."
+  major:
+    heading: "MAJORO: {title}"
+    herald: Flumper Bo
+    begins: "{opening} Majoro {title} startup."
+    story: "{title}, {numeral}: {chapter}"
+    finale: "{title}: ENDO"
+    won: "Chappo {numeral} ov {title} donno: {chapter}."
+    setback: "Bumpo in {chapter}. {title} wobbo."
+    inherited: "Zib {nth} carro {title} to {chapter}. Yuzzo now."
+    furthest: "Yu carro {title} farro."
+    behind: "Zib {nth} farro. Reacho {chapter}."
+    complete: "{title} donzo. Yu iz {epithet}."
+    last: the endo
+    chapter_won: "{numeral}. {chapter} · zib {nth}"
+    chapter_now: "{numeral}. {chapter} · {won}/{needed}"
+    chapter_ahead: "{numeral}. {chapter}"
+    finale_next: Endo nexto.
+    best: "Farro: zib {nth}, {won}"
+    done_heading: MAJORO DONZO
+    done: "{title}: {epithet} ({ending})"
+    ending_won: yayo
+    ending_costly: owwo
+  work:
+    steward: Zibber
+    front: ZIBBERS
+    quiet: No zibber zorps.
+    audience: ZIBBER ASKO
+    leave: ZIBBER FLONKO WIBBLE
+    report: ZIBBER TELLO
+    allow: Yarpo
+    deny: Narpo
+    carry: Onwo
+    done: Donzo
+    ending: flonks the grebbit wibbly
+    appointed: "{name} zibs as {steward} for {title}."
+    retired: "{name}, {steward} for {title}, zibbed off."
+    completed: "The {nth} zib saw {title} donzo after {days} blips."
+    news: "{steward} {name} burbles: {activity}."
+
+meters:
+  wealth: { label: Fizz, noun: the fizzpot, empty: Fizzo flatto., full: Fizzo floppo. }
+  people: { label: Wub, noun: the wubs, empty: Wubbo wando., full: Wubbo wobbo. }
+  power: { label: Grax, noun: the graxes, empty: Graxo grumbo., full: Graxo growo. }
+  magic: { label: Plim, noun: the plimmery, empty: Plimmo ploppo., full: Plimmo plinko. }
+
+items:
+  steady: "stedo {meter}"
+  meter_ward: "wardo {meter} oncey"
+  ward: wardo zib
+  second_wind: unzib oopsy
+  keepsake: keepo
+
+looks: [blib, blob, blub]
+news_look: blub
+
+dilemmas:
+  D01: { token: flim_flam, ask: flim the flams, look: blib, book: { name: Bliv Onk, plea: "Zib, flim the flams!" } }
+  D02: { token: zork_bork, ask: bork a zork, look: blob, book: { name: Zarra Wib, plea: "Zib, bork the zork!" } }
+  D03: { token: quib_quab, ask: quab the quibs, look: blub, book: { name: Quent Ozzle, plea: "Zib, quab them all!" } }
+  D04: { token: snoz_woz, ask: woz a snoz, look: blib, book: { name: Snibbet Lo, plea: "Zib, a snoz, a woz!" } }
+  D05: { token: plib_plob, ask: plob the plibs, look: blob, book: { name: Plorna Vix, plea: "Zib, plob plob plob." } }
+  D06: { token: yib_yab, ask: yab every yib, look: blub, book: { name: Yondo Pux, plea: "Zib, yab the yibs!" } }
+  D07: { token: grub_snub, ask: snub a grub, look: blib, book: { name: Grizzet Um, plea: "Zib, snub that grub!" } }
+  D08: { token: wim_wam, ask: wam the wims, look: blob, book: { name: Wendle Ox, plea: "Zib, wam wam!" } }
+  D09: { token: dib_dab, ask: dab some dibs, look: blub, book: { name: Dorrit Fen, plea: "Zib, dibs to dab!" } }
+  D10: { token: nim_nom, ask: nom the nims, look: blib, book: { name: Nubbin Ra, plea: "Zib, nom nom the nims!" } }
+  D11: { token: rib_rab, ask: rab a rib, look: blob, book: { name: Ribbo Tay, plea: "Zib, rab it!" } }
+  D12: { token: fub_fab, ask: fab the fubs, look: blub, book: { name: Fizzle Ung, plea: "Zib, fab the fubs!" } }
+
+book_outcome: { approved: "{name} bonko yay.", refused: "{name} bonko nay." }
+
+major_book:
+  - id: big-zorp
+    title: The Big Zorp
+    premise: A zorp az big az the Wubble wobbos neary.
+    opening: The plonks hummo lowly.
+    epithet: the Zorpers
+    chapters:
+      - { title: Zorp Ono, brief: the zorp sniffo the Plonk, keystone: { name: Ono Bliv, look: blib, request: "Zib, flim the flams for the zorp!", kind: D01, serves: approve } }
+      - { title: Zorp Duo, brief: the zorp wanto quibs, keystone: { name: Duo Zarra, look: blob, request: "Zib, no zorks for zorps!", kind: zork_bork, serves: refuse } }
+      - { title: Zorp Trio, brief: the zorp snoozo on a snoz, keystone: { name: Trio Quent, look: blub, request: "Zib, quab the quibs, quicko!", kind: D03, serves: approve } }
+      - { title: Zorp Quado, brief: the zorp grumbo and grumbo, keystone: { name: Quado Yondo, look: blub, request: "Zib, yab the yibs for it!", kind: D06, serves: approve } }
+      - { title: Zorp Cinco, brief: the zorp iz at the Plonk, keystone: { name: Cinco Ribbo, look: blob, request: "Zib, rab a rib, the zorp iz here!", kind: rib_rab, serves: refuse } }
+    finale: { name: Zorpo Grando, look: blub, request: "Zib, the big zorp wanto a pat.", kind: D10, serves: approve, won: "The zorp nappo, happo.", costly: "The zorp nappo, grumpo." }
+    relic: { name: Zorp Toofo, about: A toofo of the big zorp. }
+
+stewards: [Flimbo, Grozzle, Wibbet, Plunk]
+
+prompt:
+  world: a wobbly wubble of plonks.
+  voice: Wubs blip in blips.
+  herald: a flumper
+  cast: [a snorkly wub, a grax of graxes, a plimmish blib]
+  hooks: a zorp, a quibble, a wobble
+  gifts: a glimmet, a glorp
+  not_people: [zib, zibhat, wubs]
+  fallback: { approved: "{name} yarps off.", refused: "{name} narps off." }
+  epics:
+    - a zorp az big az the Wubble
+    - the plonks go quibbo
+    - a glorp wobbos off
+    - the snorbs go backo
+    - every wub iz a blib
+    - a grax of graxes zips
+    - the plimmery goes plinko
+    - the Zibhat iz lost

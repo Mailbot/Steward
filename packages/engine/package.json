@@ -1,0 +1,14 @@
+{
+  "name": "@steward/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The game itself: meters, dilemmas, the realm, the write-ahead queue, prompts, answer checks and the theme contract. No I/O.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  }
+}

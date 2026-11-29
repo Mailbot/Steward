@@ -1,0 +1,25 @@
+{
+  "name": "@steward/client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Even Hub app: the game on the G2 glasses, with a preview and the settings on the phone.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "typecheck": "tsc -p .",
+    "qr": "evenhub qr",
+    "pack": "node scripts/pack.mjs"
+  },
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "0.0.16",
+    "@evenrealities/pretext": "0.1.4",
+    "@steward/art": "0.1.0",
+    "@steward/engine": "0.1.0"
+  },
+  "devDependencies": {
+    "@evenrealities/evenhub-cli": "0.2.0",
+    "@steward/server": "0.1.0"
+  }
+}

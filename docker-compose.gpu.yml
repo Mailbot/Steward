@@ -1,0 +1,13 @@
+# Ollama on an NVIDIA GPU (needs the NVIDIA Container Toolkit), for a bigger model, faster:
+#
+#   STEWARD_MODEL=qwen2.5:7b docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

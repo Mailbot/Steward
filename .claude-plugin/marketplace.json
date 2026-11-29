@@ -1,0 +1,14 @@
+{
+  "name": "steward",
+  "owner": {
+    "name": "Steward"
+  },
+  "description": "Steward, a game for Even Realities G2 glasses, played while Claude Code works.",
+  "plugins": [
+    {
+      "name": "steward",
+      "source": "./plugin",
+      "description": "Play Steward on your Even G2 glasses while Claude Code works. Each session gets a realm of its own, and its questions come to the glasses."
+    }
+  ]
+}

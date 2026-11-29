@@ -1,0 +1,17 @@
+{
+  "name": "@steward/art",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sprites and the scene composer: theme art in, 1-bit pictures out. No I/O.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@steward/engine": "0.1.0"
+  }
+}

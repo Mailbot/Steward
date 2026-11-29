@@ -1,0 +1,28 @@
+{
+  "name": "steward",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Steward: a game of one decision a day, where the setting is a theme pack of words, prompts and pixel art.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "tools"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspaces --if-present",
+    "steward": "node --disable-warning=ExperimentalWarning tools/src/cli.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

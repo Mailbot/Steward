@@ -1,0 +1,122 @@
+:root {
+  --green: #58f08a;
+  --dim: #8aa59a;
+  --bg: #0b0f0d;
+  --panel: #131a16;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #e6efe9;
+  background: var(--bg);
+}
+
+body { margin: 0; }
+main { max-width: 640px; margin: 0 auto; padding: 16px; }
+h1 { margin: 0 0 4px; font-size: 1.4rem; }
+a { color: var(--green); }
+.where, .log, .note, .settings label { color: var(--dim); }
+.where { margin: 0 0 12px; }
+
+#screen {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  background: #000;
+  border: 1px solid #1f2a24;
+  border-radius: 10px;
+}
+
+.keys { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+
+button {
+  font: inherit;
+  color: var(--bg);
+  background: var(--green);
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  min-width: 56px;
+  cursor: pointer;
+}
+
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.help, .settings, .debug, .sessions, .asked { background: var(--panel); border-radius: 10px; padding: 10px 14px; margin: 12px 0; }
+.help summary, .debug summary { cursor: pointer; }
+.settings, .settings label { display: grid; gap: 8px; }
+.settings label { gap: 4px; font-size: 0.9rem; }
+
+.settings input, .settings select {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid #2c3a32;
+  border-radius: 6px;
+  background: var(--bg);
+  color: #e6efe9;
+}
+
+.group { display: grid; gap: 8px; }
+.where-choice { display: flex; flex-wrap: wrap; gap: 6px 18px; border: 0; margin: 0; padding: 0; }
+.where-choice legend { padding: 0; margin-bottom: 4px; color: var(--dim); font-size: 0.9rem; }
+.settings .where-choice label { display: flex; align-items: center; gap: 6px; color: #e6efe9; font-size: 1rem; }
+[hidden] { display: none !important; }
+.note { margin: 0; font-size: 0.85rem; }
+.log { font: 0.8rem ui-monospace, Consolas, monospace; max-height: 160px; overflow: auto; }
+
+/* A Steward's face: a pixel a cell, scaled up crisp, framed on black. */
+.face { flex: none; width: 64px; height: 64px; padding: 4px; background: #000; border: 2px solid var(--green); border-radius: 6px; image-rendering: pixelated; }
+.face.small { width: 32px; height: 32px; padding: 3px; border: 1px solid #3c5a49; border-radius: 4px; }
+
+.sessions h2 { margin: 0 0 6px; font-size: 0.9rem; font-weight: 600; color: var(--dim); }
+#session-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+
+/* A session's card: who and how it is, then what it is doing or what it reported, then its buttons.
+   One with a report unseen stands out. */
+.session { display: grid; gap: 12px; padding: 14px; border: 1px solid #3c5a49; border-radius: 14px; background: #121a15; overflow-wrap: anywhere; }
+.session.done { border-color: var(--green); }
+.session .top { display: flex; align-items: center; gap: 12px; }
+.session .about { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.session .steward { font-weight: 600; }
+.session.gone .steward { color: var(--dim); }
+.session .pill { flex: none; font-size: 0.75rem; color: var(--bg); background: var(--green); border: 1px solid var(--green); border-radius: 999px; padding: 0 8px; }
+.session .pill.done { color: var(--green); background: transparent; }
+
+.session .plan { display: grid; gap: 6px; }
+.session .plan-top { display: flex; justify-content: space-between; gap: 12px; font-size: 0.85rem; color: var(--dim); }
+.session .bar { height: 6px; border-radius: 3px; background: #22302a; overflow: hidden; }
+.session .bar > div { height: 100%; background: var(--green); }
+.session .step { font-weight: 500; }
+
+.session .lately { border-top: 1px solid #22302a; padding-top: 10px; }
+.session h3 { margin: 0 0 4px; font-size: 0.8rem; font-weight: 600; color: var(--dim); }
+.session ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.9rem; }
+.session ol li { display: flex; justify-content: space-between; gap: 12px; }
+.session .when { flex: none; color: var(--dim); }
+
+.session .points { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.session .reply { border-top: 1px solid #22302a; padding-top: 8px; }
+.session .reply summary { cursor: pointer; color: var(--green); min-height: 32px; }
+.session .reply p { margin: 8px 0 0; color: #c9d6cf; font-size: 0.9rem; white-space: pre-wrap; }
+
+.session .actions { display: flex; gap: 8px; }
+.session .actions button { flex: 1; min-height: 44px; }
+.session .actions .seen { color: var(--green); background: transparent; border: 1px solid var(--green); }
+
+/* What a session needs from you: a card that stands out from the rest of the page. */
+.asked { border: 1px solid var(--green); display: grid; gap: 14px; padding: 16px; }
+.asked .bringer { display: flex; align-items: center; gap: 14px; }
+.asked .about { display: grid; gap: 2px; min-width: 0; }
+.asked h2 { margin: 0; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.08em; color: var(--green); }
+.asked p { margin: 0; }
+.asked .steward { font-weight: 500; }
+/* Every word of it, however long: the card grows to hold them. */
+.asked .said { font-size: 1.2rem; line-height: 1.35; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+.asked .options { display: grid; gap: 8px; }
+.asked .option { min-height: 52px; display: grid; gap: 2px; text-align: left; padding: 8px 14px; }
+.asked .option .label { font-weight: 600; }
+.asked .option .note { color: #1e3a28; }
+.asked .option + .option { color: #e6efe9; background: transparent; border: 1px solid #3c5a49; }
+.asked .option + .option .note { color: var(--dim); }
+.asked .defer { justify-self: center; min-height: 44px; color: var(--green); background: transparent; text-decoration: underline; }
+
+.debug h2 { margin: 10px 0 4px; font-size: 0.9rem; font-weight: 600; color: var(--dim); }
+.debug ol { margin: 0; padding: 0; list-style: none; font: 0.75rem ui-monospace, Consolas, monospace; }
+.debug li { padding: 2px 0; overflow-wrap: anywhere; }

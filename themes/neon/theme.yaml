@@ -1,0 +1,319 @@
+# Neon District: one city block in Gloamport, a rain-soaked megacity where the corporations own the
+# sky and the streets own what is left. Each reign is one Boss's tenure in the rooftop office
+# over Mercy Row; when it ends, the block's next Boss takes the chair. Noir and wry, rain and neon,
+# high tech and low lives, never gory. The twelve requests and their book of petitioners, how a
+# tenure ends at each edge of each meter, the words of every screen, and what the model is told.
+
+id: neon
+name: Neon District
+version: 1
+
+lexicon:
+  title: NEON DISTRICT
+  ruler: Boss
+  rulers_numeral: arabic
+  reign: tenure
+  day: Night
+  best: Record
+  realm: the block
+  seat: the rooftop office
+  office: the outfit
+  item: { one: score, many: scores }
+  approve: Deal
+  refuse: No deal
+  carry: Stay sharp
+  next: The next Boss
+  retry: Redial
+  tap: "Tap: {move}"
+  hold: "Hold: Daemons"
+  chronicle: THE STREET FILE
+  back: "tap: back"
+  news_tag: NIGHT NEWSFEED
+  waiting: { who: The rooftop is quiet, text: "Rain on the skylight, and footsteps on the fire stairs…" }
+  over: { tag: YOUR TENURE, who: IS OVER, text: "{end} The {nth} Boss held the block for {days} nights. The rain keeps falling." }
+  opening: Patching in…
+  unreachable: { tag: The line, who: has gone dead, text: "Can't patch through to the rooftop: {error}" }
+  story:
+    seed: "NEW JOB: {title}"
+    part: "{title} · {part} OF {of}"
+    climax: "{title} · SHOWDOWN"
+    echo: "{title} · LOOSE ENDS"
+    ends: "{title} SETTLED"
+    ended: "{title} · SETTLED"
+    progress: "{title} · JOB {part} OF {of}"
+  verdict: { approved: DEAL, refused: NO DEAL }
+  won: "Scored for the outfit: {gift}"
+  saved: "{item} talked your {meter} down from the ledge."
+  reprieved: "{item} wiped that from the tapes. Nobody saw a thing."
+  item_used: burned this tenure
+  entry: "{choice} (Boss {reign}, night {day}): {outcome}"
+  choice: { approved: Deal, refused: No deal }
+  ending: "Settled: {text}"
+  items_heading: "THE OUTFIT'S STASH"
+  facts_heading: ON FILE
+  no_stories: Nothing on file yet. Some visitors start a job; later visitors finish it.
+  chronicle_opening: Pulling the file…
+  chronicle_error: "The file won't open: {error}"
+  facts:
+    reigned: "The {nth} Boss held the block for {days} nights. {end}"
+    stepped_down: "The {nth} Boss handed over the rooftop after {days} nights."
+    ended: '"{title}" settled: {outcome}'
+    chapter: "The {nth} Boss closed {chapter}, one round of {title}."
+    major: "{title} is over. The street calls the outfit {epithet}."
+  major:
+    heading: "THE LONG GAME: {title}"
+    herald: Juno Halloran
+    begins: "{opening} The newsfeed is calling it {title}."
+    story: "{title}, ROUND {numeral}: {chapter}"
+    finale: "{title}: THE LAST ROUND"
+    won: "Round {numeral} of {title} goes to you: {chapter}."
+    setback: "Setback: that job for {chapter} came to nothing."
+    inherited: "The {nth} Boss got {title} as far as {chapter}. It's your rooftop now."
+    furthest: "Nobody took {title} further than you. The street noticed."
+    behind: "The {nth} Boss got further. They reached {chapter}."
+    complete: "{title} is over. You are {epithet}."
+    last: the last round
+    chapter_won: "{numeral}. {chapter} · won by the {nth} Boss"
+    chapter_now: "{numeral}. {chapter} · {won} of {needed} jobs done"
+    chapter_ahead: "{numeral}. {chapter}"
+    finale_next: Every round is won. The last round is next.
+    best: "Furthest: the {nth} Boss, rounds won: {won}"
+    done_heading: LONG GAMES ON FILE
+    done: "{title}: {epithet}, {ending}"
+    ending_won: clean
+    ending_costly: dirty
+  work:
+    steward: Daemon
+    front: YOUR DAEMONS
+    quiet: No daemon is running. The block ticks over all the same.
+    audience: DAEMON ON THE LINE
+    leave: THE DAEMON REQUESTS ACCESS
+    report: THE DAEMON REPORTS
+    allow: Grant access
+    deny: Deny access
+    carry: Keep running
+    done: Process complete
+    ending: ends this tenure with a clean exit
+    appointed: "{name} spins up as {steward} for {title}."
+    retired: "{name}, {steward} for {title}, has been archived to cold storage."
+    completed: "The {nth} Boss saw {title} through, and logged off after {days} nights."
+    news: "{steward} {name} pings the rooftop: {activity}."
+
+meters:
+  wealth:
+    label: Creds
+    noun: the creds
+    empty: Zero creds. The bank repossessed the block at dawn, and listed you with the fixtures.
+    full: So many creds piled up that a megacorp bought you out, at gunpoint, with a lovely smile.
+  people:
+    label: Street
+    noun: the street
+    empty: The street turned its back. Nobody warned you when a rival outfit came up the fire stairs.
+    full: The street loved you so much it elected you to the city council, where Bosses go to be forgotten.
+  power:
+    label: Muscle
+    noun: the muscle
+    empty: The last enforcer walked off the job. The next gang up the stairs found the door open and the chair still warm.
+    full: Your enforcers grew so many and so chromed that they voted themselves in charge, and you out.
+  magic:
+    label: Signal
+    noun: the signal
+    empty: The signal died. Every camera on the block went dark, and you never saw the takeover coming.
+    full: Full signal. You uploaded yourself into the block's network to run it better, and never logged off.
+
+items:
+  steady: keeps {meter} steady
+  meter_ward: once a tenure, talks {meter} down from the ledge
+  ward: once a tenure, talks the block down from any ledge
+  second_wind: once a tenure, wipes one fatal mistake off the tapes
+  keepsake: a trinket from the night market
+
+looks: [doctor, hacker, courier, agent, lieutenant, idol, cop, vendor, synth, bartender, merc, newscaster]
+news_look: newscaster
+
+dilemmas:
+  D01:
+    token: steel_shutters
+    ask: put steel shutters and floodlights on the night market
+    look: vendor
+    book:
+      name: Ma Oduya
+      plea: "Three stalls were cleaned out this week, Boss. Shutters and floodlights, and the market stays open all night."
+  D02:
+    token: lease_antennas
+    ask: "lease the block's rooftop antennas to a megacorp"
+    look: agent
+    book:
+      name: Agent Corwin Thale
+      plea: "Your antennas give the street free signal, Boss. Lease them to my employer and the creds arrive every month, on time, forever."
+  D03:
+    token: let_kids_walk
+    ask: "let the kids who spray-painted the enforcers' cars walk free"
+    look: idol
+    book:
+      name: Lux Mirabel
+      plea: "Those kids are my fans, Boss. They only painted my face on your cars. Let them walk and I'll sing your name at every gig."
+  D04:
+    token: code_school
+    ask: pay for a free coding school in the old laundromat
+    look: hacker
+    book:
+      name: Nell Ostrowski
+      plea: "Every kid on the block has a cracked terminal and nothing to do, Boss. Pay for a school and I'll teach them to make the net behave."
+  D05:
+    token: roof_turrets
+    ask: tear out the street signal boosters and mount gun turrets where they stood
+    look: lieutenant
+    book:
+      name: Lieutenant Dex Moravia
+      plea: "Your signal boosters never stopped anyone, Boss. Bolt turrets where they stand and nobody comes up our street uninvited."
+  D06:
+    token: street_race
+    ask: hold a midnight bike race through the block, with a fat purse for the winner
+    look: courier
+    book:
+      name: Rilo Fenn
+      plea: "A race through the block, Boss! Bikes, neon and a fat purse. Every courier in the city would ride for you."
+  D07:
+    token: cameras_off
+    ask: take down the cameras watching the night market
+    look: bartender
+    book:
+      name: Sully Marchetti
+      plea: "Everyone drinks quieter under your cameras, Boss. Take them down and the whole street spends more."
+  D08:
+    token: cop_toll
+    ask: let the precinct run a toll checkpoint on the main street, for a cut
+    look: cop
+    book:
+      name: Sergeant Lou Petrakis
+      plea: "A little checkpoint, Boss, a little toll. You get a cut, my lads get coffee, and nobody gets hurt."
+  D09:
+    token: free_clinic
+    ask: "fund the street doctor's free implant clinic"
+    look: doctor
+    book:
+      name: Doc Marisol Adeyemi
+      plea: "Half the block runs on second-hand implants, Boss, and they're failing. Fund the clinic and I'll keep them ticking."
+  D10:
+    token: wake_vault_ai
+    ask: wake the half-finished corp AI left in the basement server vault
+    look: synth
+    book:
+      name: Orla Nine
+      plea: "There is a mind asleep in your basement, Boss, half-built and wholly patient. Wake it, and the block's network will never miss a thing again."
+  D11:
+    token: strip_cables
+    ask: "rip out the block's copper network cables and trade them for guns"
+    look: merc
+    book:
+      name: Anvil Okafor
+      plea: "There's a fortune in copper under your street, Boss. Rip it out, trade it for guns, and the block runs on wireless and fear."
+  D12:
+    token: flood_relief
+    ask: "give the enforcers' emergency stores to the families flooded out of the lower levels"
+    look: newscaster
+    book:
+      name: Juno Halloran
+      plea: "I've got cameras on the flooded levels, Boss. Open your enforcers' stores to those families and you're a hero by the late news."
+
+book_outcome:
+  approved: "{name} nods once and heads back down into the rain."
+  refused: "{name} leaves the rooftop, cursing the weather."
+
+# The block's own long game, told when no outline can be written. A keystone's kind is a token.
+major_book:
+  - id: sky-deed
+    title: The Sky Deed
+    premise: Cirrane Holdings has bought the sky above Mercy Row, and its lawyers say the block underneath comes with it.
+    opening: "At midnight every ad screen on the block went white and showed the same notice: VACATE WITHIN NINETY NIGHTS."
+    epithet: the Deed Breakers
+    chapters:
+      - title: Notice to Quit
+        brief: the eviction notice is signed by someone nobody can find, and only a hacker's students could trace the signature through the net
+        keystone: { name: Nell Ostrowski, look: hacker, request: "Pay for my school, Boss, and my students will trace that signature to whoever is hiding behind it.", kind: code_school, serves: approve }
+      - title: The Buyout Men
+        brief: Cirrane's agents go door to door with cash for every flat, and every flat sold strengthens the deed
+        keystone: { name: Agent Severine Cole, look: agent, request: "Lease us your rooftop antennas, Boss, and my people stop knocking on doors. For a while.", kind: lease_antennas, serves: refuse }
+      - title: Dark Windows
+        brief: Cirrane cuts the block's power every night at ten, and the night market is being robbed blind in the dark
+        keystone: { name: Ma Oduya, look: vendor, request: "We trade in the dark now, Boss. Give us shutters and floodlights on a generator of their own and we stay open.", kind: steel_shutters, serves: approve }
+      - title: Paid Badges
+        brief: the precinct is on Cirrane's payroll now, and wants checkpoints on every street so that nobody can come in to help
+        keystone: { name: Inspector Wade Calder, look: cop, request: "Checkpoints on every street, Boss, for your safety. You'd get a cut, of course. Cirrane insists.", kind: cop_toll, serves: refuse }
+      - title: The Count
+        brief: the deed falls if most of the block's residents stand against it, and the families flooded out of the lower levels hold the deciding votes
+        keystone: { name: Juno Halloran, look: newscaster, request: "The flooded families hold the deciding votes, Boss. Feed them from your enforcers' stores, on camera, and they're yours.", kind: flood_relief, serves: approve }
+    finale:
+      name: Director Imogen Sallow
+      look: agent
+      request: "Hand the antennas over, Boss, and Cirrane lets you keep the rooftop as our tenant. Refuse, and keep it as a ruin."
+      kind: lease_antennas
+      serves: refuse
+      won: You tore up the deed live on the late news. Cirrane's shares slid, its lawyers went quiet, and the sky over Mercy Row is nobody's again.
+      costly: The block stands, and so does the deed. Every night the outfit pays Cirrane rent on the rain.
+    relic: { name: The Torn Deed, about: "Cirrane's sky deed in two pieces, framed above the rooftop door for everyone who comes up the stairs." }
+
+# The Daemons who do the work of your Claude Code sessions, programs working the net for the Boss,
+# one named for each.
+stewards: [Moth, Velvet, Sixfold, Latchkey, Halfmoon, Tinsel, Nightjar, Pilot Fish, Mirror Kate, Glasswing]
+
+prompt:
+  world: "Gloamport, a rain-soaked megacity where the corporations own the sky and the streets own what is left. The Boss runs Mercy Row, one city block of stacked towers, noodle bars, night markets and flickering neon, from a rooftop office, with a payroll of enforcers and the block's own network of cameras. High tech and low lives: implants and chrome, drones and synths, hackers, couriers, fixers and street doctors, megacorps in the arcologies overhead, and rain that never stops. Noir and wry, never gory. No brands, famous people, or names from existing games, films or books."
+  voice: Visitors speak plainly and briefly, in their own voice, with a noir edge and a dry wit; everyone has an angle. Give each new visitor a plain, memorable name, or a street name.
+  herald: the newscaster
+  cast:
+    - a street doctor with steady hands and flexible ethics
+    - a teenage hacker who has not slept since Tuesday
+    - a bike courier soaked to the skin
+    - a corp agent in a suit too clean for the street
+    - a gang lieutenant with a reputation to keep
+    - a pop idol hiding from her own fans
+    - a cop on the take, off duty and hungry
+    - a noodle vendor from the night market
+    - a synth who would like a name of its own
+    - the bartender of the oldest dive on the block
+    - a chrome-heavy mercenary between contracts
+    - a newscaster chasing the late-night headline
+    - a fixer who knows everyone's price
+    - a drone mechanic with oil to the elbows
+    - a landlady with forty tenants and forty grudges
+    - a tattoo artist who fits implants on the side
+    - a karaoke bar owner
+    - a rooftop gardener growing herbs in the smog
+    - a retired enforcer with bad knees and good stories
+    - a diver who salvages the flooded lower levels
+    - a street preacher who says the net is listening
+    - a data broker with a briefcase full of secrets
+    - a smuggler of black-market cyberware
+    - a lift engineer who knows every shaft in the block
+    - a night guard from a corp tower upstairs
+    - a kid who runs messages for small change
+    - a graffiti artist with a can of glowing paint
+    - a pawnbroker who deals in second-hand chrome
+    - a family flooded out of the lower levels
+    - an insurance assessor from the arcologies
+    - a pirate radio host broadcasting from a fire escape
+    - a repo agent from the bank
+    - a runaway from a corp arcology
+    - a cab driver whose cab mostly drives itself
+  hooks: a corp buyout offer, a blackout on the block, a missing courier, a rival outfit moving in, a drone that will not land, somebody's secrets leaked on every screen, a flood in the lower levels
+  gifts: a black-market implant, a corp access card, a fixer's favour, a master key to the block's cameras
+  not_people: [boss, the boss, block, the block, outfit, street, rooftop, rooftop office, enforcers, mercy row]
+  fallback:
+    approved: "{name} nods, turns up a collar and heads back out into the rain."
+    refused: "{name} leaves without a word, back into the rain."
+  # Ideas for a long game; one is offered each time an outline is written.
+  epics:
+    - Cirrane Holdings has bought the sky above the block, and its lawyers say everything underneath comes with it.
+    - Something has woken in the block's network. It runs the lifts, the locks and the cameras, and it has started leaving notes.
+    - The rain has stopped for the first time in forty years, and nobody on the block knows what to do about the sun.
+    - Every implant on the block took the same update overnight, and now they all play the same song at midnight.
+    - A pop idol vanished from the block live on every feed, and turned up the next night asking who took her.
+    - The city has scheduled Mercy Row for demolition, and its paperwork says the block was demolished last year.
+    - A rival Boss has offered to merge the two blocks with a wedding, and the street is already arguing about the outfits.
+    - The lowest levels have flooded for good, and something down there has started paying rent in old money.
+    - A synth on the block has asked to be counted as a person, and every corp in the city wants the hearing to go away.
+    - The block's power comes from a corp reactor upstairs, and the corp has started charging by the heartbeat.
+    - A courier has gone missing with a package three megacorps want back, and each of them thinks the Boss has it.
+    - The cops have declared the block a no-go zone, and are selling tickets to tourists who want to see one.

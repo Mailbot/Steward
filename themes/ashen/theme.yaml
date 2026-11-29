@@ -1,0 +1,321 @@
+# The Ashen Throne: a dying star-dominion of humankind, ruled for nine thousand years by an
+# Emperor who cannot stay dead. Each reign is one of his bodies; when a meter breaks, that body is
+# destroyed and the Throne grows the next. Grim, violent and bloody: famine, fanatic faith, endless
+# war, and the Hollow between the stars. The twelve requests and their book of petitioners, how a
+# body ends at each edge of each meter, the words of every screen, and what the model is told.
+
+id: ashen
+name: The Ashen Throne
+version: 1
+
+lexicon:
+  title: THE ASHEN THRONE
+  ruler: Emperor
+  rulers_numeral: roman
+  reign: reign
+  day: Day
+  best: Longest
+  realm: the Dominion
+  seat: the Bone Court
+  office: the Throne
+  item: { one: relic, many: relics }
+  approve: Grant
+  refuse: Deny
+  carry: It is willed
+  next: The next body
+  retry: Reach again
+  tap: "Tap: {move}"
+  hold: "Hold: Scribes"
+  chronicle: THE BLACK ANNALS
+  back: "tap: back"
+  news_tag: WAR DISPATCH
+  waiting: { who: The Court is silent, text: "Somewhere below, the bone-saws are still working…" }
+  over: { tag: THIS BODY, who: IS SPENT, text: "{end} The {nth} body of the Emperor endured {days} days. The Throne is already growing the next." }
+  opening: Waking the Throne…
+  unreachable: { tag: The Throne, who: does not answer, text: "The Court cannot reach the Throne: {error}" }
+  story:
+    seed: "AN OMEN: {title}"
+    part: "{title} · {part} OF {of}"
+    climax: "{title} · JUDGEMENT"
+    echo: "{title} · IT RETURNS"
+    ends: "{title} IS ENDED"
+    ended: "{title} · ENDED"
+    progress: "{title} · {part} OF {of}"
+  verdict: { approved: GRANTED, refused: DENIED }
+  won: "Taken for the Throne: {gift}"
+  saved: "{item} dragged your {meter} back from the brink."
+  reprieved: "{item} unmade that hour. The witnesses were burned."
+  item_used: spent this reign
+  entry: "{choice} (Emperor {reign}, day {day}): {outcome}"
+  choice: { approved: Granted, refused: Denied }
+  ending: "Ended: {text}"
+  items_heading: RELICS OF THE THRONE
+  facts_heading: SET DOWN IN BLOOD
+  no_stories: Nothing in the annals yet. Some visitors bring an omen; later visitors bring its end.
+  chronicle_opening: Unsealing the annals…
+  chronicle_error: "The annals will not open: {error}"
+  facts:
+    reigned: "The {nth} body of the Emperor endured {days} days. {end}"
+    stepped_down: "The {nth} body of the Emperor was cast aside after {days} days."
+    ended: '"{title}" ended: {outcome}'
+    chapter: "The {nth} body of the Emperor won {chapter}, a war of {title}."
+    major: "{title} is ended. The annals name your line {epithet}."
+  major:
+    heading: "HOLY WAR: {title}"
+    herald: The Bone Herald
+    begins: "{opening} The Bone Court names this holy war {title}."
+    story: "{title}, WAR {numeral}: {chapter}"
+    finale: "{title}: THE LAST RITE"
+    won: "War {numeral} of {title} is won: {chapter}."
+    setback: "{chapter}: the blood was spent for nothing."
+    inherited: "The {nth} body carried {title} as far as {chapter}. Wake, and finish it."
+    furthest: "No body of yours carried {title} further."
+    behind: "The {nth} body went further. It reached {chapter}."
+    complete: "{title} is ended. Your line is {epithet}."
+    last: the last rite
+    chapter_won: "{numeral}. {chapter} · won by the {nth} body"
+    chapter_now: "{numeral}. {chapter} · {won} of {needed} victories"
+    chapter_ahead: "{numeral}. {chapter}"
+    finale_next: Every war is won. The last rite comes.
+    best: "Furthest: the {nth} body, wars won: {won}"
+    done_heading: HOLY WARS ENDED
+    done: "{title}: {epithet}, {ending}"
+    ending_won: in fire
+    ending_costly: at a terrible price
+  work:
+    steward: Machine-Scribe
+    front: YOUR MACHINE-SCRIBES
+    quiet: No Machine-Scribe labours. The Throne sits in judgement all the same.
+    audience: THE MACHINE-SCRIBE DEMANDS YOUR WORD
+    leave: THE MACHINE-SCRIBE SEEKS SANCTION
+    report: THE MACHINE-SCRIBE REPORTS
+    allow: Sanction
+    deny: Forbid
+    carry: Labour on
+    done: The rite is complete
+    ending: ends this reign in glory
+    appointed: "{name} is wired into the Throne as {steward} for {title}."
+    retired: "{name}, {steward} for {title}, has worn out and been interred in the Bone Court."
+    completed: "The {nth} body saw {title} complete, and was given to the Pyre after {days} days."
+    news: "The {steward} {name} intones: {activity}."
+
+meters:
+  wealth:
+    label: Tithe
+    noun: the tithe
+    empty: The tithe ran dry. The quartermasters were flayed for it, then the governors, then you.
+    full: Whole worlds starved to fill your vaults. The starving came to the Bone Court with knives, and they were many.
+  people:
+    label: Faithful
+    noun: the faithful
+    empty: The faithful stopped praying. Without a billion voices to hold it together, your flesh rotted on the Throne in a night.
+    full: The faithful loved you past all reason. They tore your body apart for relics, a finger for every world.
+  power:
+    label: Legions
+    noun: the Legions
+    empty: The Legions were spent. The Hollow-born walked into the Bone Court unopposed, and fed slowly.
+    full: Your warlords grew mightier than the Throne. They nailed you to it and named you a god who needs no voice.
+  magic:
+    label: Pyre
+    noun: the Pyre
+    empty: The Pyre guttered out. The Hollow poured in through every shadow and wore your court like skins.
+    full: The Pyre burned too hot. It took the Pyrebound, the Ossuary, and at last your own flesh, still screaming.
+
+items:
+  steady: keeps {meter} from breaking
+  meter_ward: once a reign, drags {meter} back from the brink
+  ward: once a reign, drags the Dominion back from the brink
+  second_wind: once a reign, unmakes one fatal hour
+  keepsake: a grisly keepsake of the war
+
+looks: [serf, legionary, zealot, pyrebound, warlord, surgeon, outsider, governor, penitent, ironwright, mutant, scribe]
+news_look: scribe
+
+dilemmas:
+  D01:
+    token: raise_aqueducts
+    ask: rebuild the shattered aqueducts of the spire-cities
+    look: ironwright
+    book:
+      name: Ironwright Callo
+      plea: "The spires drink rain and rot, Emperor. Rebuild the aqueducts, or bury the children who drink it."
+  D02:
+    token: sell_sainthood
+    ask: sell sainthood to the richest governors
+    look: governor
+    book:
+      name: Governor Ashkel
+      plea: "Name me a saint, Emperor, and my world's tithe doubles. The faithful will kneel to whoever you tell them to."
+  D03:
+    token: spare_deserters
+    ask: spare the deserters waiting for the pyre
+    look: penitent
+    book:
+      name: Penitent Joss
+      plea: "They ran because they saw the Hollow, Emperor. Burn them and the next ones will run faster."
+  D04:
+    token: open_archives
+    ask: open the sealed archives of the Pyre to the lay scribes
+    look: scribe
+    book:
+      name: Archivist Tellan
+      plea: "The sealed archives hold every rite of the Pyre, Emperor. Let the scribes copy them before the mould does."
+  D05:
+    token: strip_shrines
+    ask: strip the pyre-shrines of their iron to wall the rim
+    look: warlord
+    book:
+      name: Warlord Hesk
+      plea: "Your shrines are stone and iron, Emperor. My walls are mud. The Pyre can burn somewhere smaller."
+  D06:
+    token: blood_games
+    ask: hold a season of blood games in the great arena
+    look: legionary
+    book:
+      name: Champion Oriel
+      plea: "Give the spires a week of blood games, Emperor. They will cheer your name until their throats bleed."
+  D07:
+    token: purge_mystics
+    ask: purge the gutter-mystics who say the Pyre speaks to them
+    look: zealot
+    book:
+      name: Inquisitor Vey
+      plea: "Every gutter has a prophet, Emperor. Let me burn them, and the true faith will thank you, and so will the tithe-takers."
+  D08:
+    token: lead_scrip
+    ask: mix lead into the tithe-scrip
+    look: outsider
+    book:
+      name: Factor Sul
+      plea: "Lead is cheap and heavy, Emperor. Mix it into the scrip and your vaults are full by the next eclipse."
+  D09:
+    token: flesh_menders
+    ask: let the flesh-menders open their cutting-houses to the faithful
+    look: surgeon
+    book:
+      name: Flesh-Mender Ilsabet
+      plea: "Plague in the lower spires, Emperor. My knives can cut it out. Most of them survive the cutting."
+  D10:
+    token: wake_engine
+    ask: wake the Hollow-engine sealed beneath the Bone Court
+    look: pyrebound
+    book:
+      name: Pyre-Adept Morrow
+      plea: "The engine under the Court still burns, Emperor. Wake it and the Pyre will blaze as it did a thousand years ago. Some will burn. Not many."
+  D11:
+    token: melt_reliquaries
+    ask: melt the gold of the reliquaries into bolts for the Legions
+    look: mutant
+    book:
+      name: Grak of the Rim
+      plea: "Your saints wear soft, pretty gold, Emperor. Melt it into bolts and we will kill the things that crawl out of the dark."
+  D12:
+    token: ration_vaults
+    ask: "hand the Legions' ration-vaults to the starving spires"
+    look: serf
+    book:
+      name: Serf-Mother Ana
+      plea: "The spires are eating their dead, Emperor. The Legions' vaults are full. Choose who starves."
+
+book_outcome:
+  approved: "{name} presses their brow to the bone floor until it bleeds, and backs away."
+  refused: "{name} is dragged from the Bone Court, still pleading."
+
+# The Dominion's own holy war, told when no outline can be written. A keystone's kind is a token.
+major_book:
+  - id: black-sun
+    title: The Black Sun
+    premise: A star at the heart of the Dominion has gone dark, and the Hollow is pouring out of it into every world that watched it die.
+    opening: Every mirror in the Ossuary cracked at once, and every crack bled.
+    epithet: the Sun-Burners
+    chapters:
+      - title: The Mirror Plague
+        brief: every reflection on the nearest worlds turns to watch the living, the touched go blind and screaming, and a surgeon swears the plague lives in the eyes
+        keystone: { name: Flesh-Wright Mabeth, look: surgeon, request: "Let me put out the eyes of every soul on Corvane, Emperor. The Hollow cannot use what does not see.", kind: wake_engine, serves: approve }
+      - title: The Starving Road
+        brief: the only road to the dark star runs through famine worlds whose lords will open it for bones, for grain, or for the dead
+        keystone: { name: The Envoy Who Is Nine, look: outsider, request: "My people hold the starving road, Emperor. Give us the bones of your saints and we will open it for you.", kind: sell_sainthood, serves: refuse }
+      - title: The Burning of Saint Orra
+        brief: a living saint preaches that the dark star is the Emperor's true face, and half a sector kneels to her and cuts out its tongues
+        keystone: { name: Mother Ulla of the Scourge, look: zealot, request: "Saint Orra must burn before the faithful, Emperor, or the faithful will burn for her.", kind: blood_games, serves: approve }
+      - title: Spire Odran
+        brief: a whole spire-city must be emptied into the Legions for the last assault, and its people have barricaded the stairs with their own dead
+        keystone: { name: Lord-Marshal Draven Kesh, look: warlord, request: "Give me Spire Odran, Emperor. Every soul. The black sun will not be put out by volunteers.", kind: strip_shrines, serves: approve }
+      - title: The Pyre at the Edge
+        brief: to relight the dead star the Pyrebound must burn something vast at its edge, a world, an order, or a part of the Emperor himself
+        keystone: { name: Pyre-Speaker Isaut, look: pyrebound, request: "Raise a pyre at the star's edge, Emperor. My order will be its fuel. Do not let our deaths be cheap.", kind: open_archives, serves: approve }
+    finale:
+      name: The Voice in the Black Sun
+      look: outsider
+      request: Give me one world, Emperor, any world, and your sun will shine again. Refuse, and light it with your own Pyre.
+      kind: wake_engine
+      serves: refuse
+      won: The Pyre was poured into the black sun until it caught. It burns red now, and something behind it will not stop shrieking.
+      costly: The bargain held. The sun shines again over a world that is no longer there, and its people are still screaming inside the light.
+    relic: { name: The Ember of the Black Sun, about: "A coal from the relit star, too hot to hold and too holy to drop." }
+
+# The Machine-Scribes who do the work of your Claude Code sessions, one named for each.
+stewards: [Ilkar, Tessaly, Mennet, Brann, Sabine, Ashveil, Corvo, Ordrane]
+
+prompt:
+  world: a vast, dying star-dominion of humankind in the far future, ruled for nine thousand years by an undying Emperor whose ruined body is bound to the Ashen Throne in the Bone Court of Sepulchre. Endless holy war, famine, fanatic faith, mutants, and horrors from the Hollow between the stars. A cruel and bloody age, where atrocity is daily business and mercy is rare and costly. No brands, famous people, or names from existing games or books.
+  voice: Visitors speak with dread, fervour or desperation, in their own voice. Every plea shows its price in flesh, fire, famine or madness, plainly and vividly; nothing here is gentle, hopeful or polite. Give each new visitor a new, harsh name of one or two words.
+  # The default tasks, made crueller: each visitor says what the blood behind their plea is.
+  tasks:
+    petition: 'a new visitor with a request of their own ("name": a harsh name, one or two words; "request": their plea, one in-character sentence that shows the dead, the burning, the hunger or the rot behind it). It may touch on what {realm} remembers, but needn''t. The visitor is {cast}.'
+    story: 'the next visitor in "{title}" (part {part} of {parts}): {turn}. The request must be new: not one already made in this story. It is worse than last time: say who died, what burned or what was lost.'
+    climax: 'the visitor for the CLIMAX of "{title}": the stakes are highest, and it ends whatever the {ruler} chooses, so "ifApproved" and "ifRefused" each end the story, differently, and both in blood. One choice wins {office} something ({gifts}). What it does: {effect}. Set "gift" to "approve" or "refuse", name it to fit what it does in "giftName", and say what it is in "giftAbout" (one sentence).'
+  herald: the Bone Herald
+  cast:
+    - a flagellant preacher
+    - a legionary with half a face
+    - a tithe-collector from a famine world
+    - one of the Pyrebound, eyelids sewn shut
+    - a flesh-surgeon in a leather apron
+    - a corpse-starch renderer
+    - a spire-city governor
+    - a child-soldier promoted for surviving
+    - an ironwright more machine than man
+    - a penitent in a spiked collar
+    - a mutant war-chief
+    - an outsider envoy in a sealed suit
+    - a gravedigger from the ossuary pits
+    - a heretic awaiting the pyre
+    - a shipwright from the orbital docks
+    - a famine-world mother
+    - a deserter with a branded cheek
+    - a keeper of the annals
+    - a plague-doctor
+    - a relic-smuggler
+    - a hollow-eyed survivor of a dead world
+    - a Bone Court executioner
+    - a cog-monk who speaks in numbers
+    - a frontier marshal
+    - an exorcist with burned hands
+    - a starving spire-worker
+    - a widow of the Legions
+    - a confessor of the Ashen Throne
+    - a mapmaker of the Hollow's edges
+    - a saint's bone-keeper
+    - a warlord's envoy
+    - a pit-fighter
+  hooks: a heresy spreading through the spires, a world gone silent, a miracle that bleeds, a mutiny in the Legions, a thing from the Hollow wearing a familiar face
+  gifts: a saint's finger-bone, a battle standard stitched from the fallen, a heretic's confession, a blood-oath
+  not_people: [emperor, throne, dominion, legions, faithful, pyre, court, hollow, tithe]
+  fallback:
+    approved: "{name} bows until their forehead bleeds, and leaves."
+    refused: "{name} is dragged out by the Court's guard."
+  # Ideas for a holy war; one is offered each time an outline is written.
+  epics:
+    - A world-ship of the first exodus has come back out of the Hollow, crewed by the dead, asking to be let home.
+    - The greatest of the warlords has declared the Emperor dead and himself the Throne's heir, and three sectors believe him.
+    - The Pyre has begun to whisper back, and what it says through the mouths of the Pyrebound is not the Emperor's will.
+    - A plague that turns the dying into living prayer is sweeping the spire-cities, and the faithful call it a blessing.
+    - The corpse-starch vaults are running out of dead, and the famine worlds have started making more.
+    - An outsider people offer to end the war on the rim forever, for the right to harvest one human world every century.
+    - The Emperor's oldest body, buried for millennia on a frontier world, has been dug up, and it is still breathing.
+    - Every child born on the inner worlds this year has the same face, and none of them cry.
+    - A whole Legion that vanished into the Hollow a thousand years ago has marched back out, unaged, and swears it never left.
+    - The stars along the rim are going out one by one, in the shape of a hand closing.
+    - The keepers of the annals have found proof that the Emperor never existed, and they want to burn it before anyone reads it.
+    - A saint has risen in the slums beneath the Bone Court, and her miracles kill the faithful who touch her.

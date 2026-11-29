@@ -1,0 +1,14 @@
+# Steward
+node_modules/
+packages/*/dist/
+packages/client/build/
+*.ehpk
+.tmp/
+
+# Local
+.env
+/data/
+*.log
+.DS_Store
+.idea/
+.vscode/
