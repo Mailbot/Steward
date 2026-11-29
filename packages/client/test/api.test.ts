@@ -1,5 +1,6 @@
 // The server's API from the client: a long-poll's parameters and its longer time limit, the
-// visitor named on a decision, a session's answer, its court and its report set aside, the token, a pack fetched once by
+// visitor named on a decision, a session's answer (an option, or your own words, written down
+// first from what was said), its court and its report set aside, the token, a pack fetched once by
 // its hash, and every failure said in words the glasses can show.
 
 import { describe, expect, it } from 'vitest';
@@ -22,7 +23,7 @@ function fakeFetch(answer: (a: Asked, signal: AbortSignal) => Response | Promise
       url: String(input),
       method: init.method ?? 'GET',
       headers: init.headers as Record<string, string>,
-      body: init.body === undefined ? undefined : JSON.parse(init.body as string),
+      body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body,
       cache: init.cache,
     };
     asked.push(a);
@@ -95,6 +96,39 @@ describe('the API', () => {
     // None to set aside: the server's words for it.
     const none = fakeFetch(() => json({ error: 'no report from session "s1"' }, 404));
     await expect(httpApi('', null, { fetch: none.fetch }).seen('s1')).rejects.toThrow('no report from session "s1"');
+  });
+
+  it('sends what was said to be written down as raw sound, with the token, and answers a session in your own words', async () => {
+    const { asked, fetch } = fakeFetch((a) => (a.url.endsWith('/api/voice') ? json({ text: 'Use SQLite' }) : json(state())));
+    const api = httpApi('http://host:8090', 's3cret', { fetch });
+    const pcm = new Uint8Array(3200).fill(7);
+    expect(await api.voice(pcm)).toBe('Use SQLite');
+    await api.answerText('a1', 'Use SQLite');
+    expect(asked.map((a) => [a.method, a.url.replace('http://host:8090', ''), a.headers])).toEqual([
+      ['POST', '/api/voice', { 'Content-Type': 'audio/L16', Authorization: 'Bearer s3cret' }],
+      ['POST', '/api/answer', { 'Content-Type': 'application/json', Authorization: 'Bearer s3cret' }],
+    ]);
+    expect(asked[0]!.body).toBe(pcm);
+    expect(asked[1]!.body).toEqual({ announcement: 'a1', text: 'Use SQLite' });
+  });
+
+  it('says why what was said was not written down: the server\'s words, or plain ones when it gives none', async () => {
+    const said = async (answer: () => Response | Promise<Response>) => {
+      const { fetch } = fakeFetch(answer);
+      return httpApi('', 'x', { fetch }).voice(new Uint8Array(2)).then((text) => `heard: ${text}`, (e: Error) => e.message);
+    };
+    expect(await said(() => json({ error: 'voice is off on this server' }, 503))).toBe('voice is off on this server');
+    expect(await said(() => json({ error: 'the speech could not be written down' }, 502))).toBe('the speech could not be written down');
+    expect(await said(() => new Response('', { status: 503 }))).toBe('speaking is off on the server');
+    expect(await said(() => new Response('', { status: 502 }))).toBe('it could not be written down');
+    expect(await said(() => new Response('', { status: 400 }))).toBe('too little was heard');
+    expect(await said(() => new Response('Payload Too Large', { status: 413 }))).toBe('that was too long to send');
+    expect(await said(() => json({ words: 'Use SQLite' }))).toBe('the server answered nonsense');
+    expect(await said(() => json({ text: '' }))).toBe('heard: ');
+    expect(await said(() => Promise.reject(new TypeError('Failed to fetch')))).toBe('no connection (Failed to fetch)');
+    // Plain words of its own only for writing down what was said.
+    const other = fakeFetch(() => new Response('', { status: 503 }));
+    await expect(httpApi('', null, { fetch: other.fetch }).answerText('a1', 'Use SQLite')).rejects.toThrow('the server said 503');
   });
 
   it('fetches a theme\'s pack once for each hash, and again after one fails', async () => {

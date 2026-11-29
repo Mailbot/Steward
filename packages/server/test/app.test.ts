@@ -725,6 +725,7 @@ describe('starting', () => {
       minAnswerMs: 0,
       pauseAfterMs: 0,
       echo: 1 / 3,
+      transcribe: null,
     });
     expect(log.lines).toEqual(['warn PORT=eighty is not a whole number from 0 to 65535; using 8090']);
   });

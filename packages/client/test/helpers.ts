@@ -150,6 +150,7 @@ export function announcement(over: Partial<AnnouncementView> = {}): Announcement
     options: ['Redis', 'SQLite', 'Keep it in memory'],
     notes: ['', 'One file, nothing else to run', ''],
     blocking: true,
+    speak: false,
     ...over,
   };
 }

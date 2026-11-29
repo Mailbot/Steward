@@ -12,8 +12,11 @@
 // a request for leave to use a tool (its permission prompt) is held until you answer it on the
 // glasses, send it back to the keyboard, or it has waited the longest a hook may; and it is held
 // only while someone is playing, so a session never waits on glasses nobody is wearing. The end of
-// a turn is told, and waits for nothing. Hooks are answered as Claude Code reads them: an empty
-// object lets it carry on as it would have.
+// a turn is told, and waits for nothing, unless speech can be written down here: then, while
+// someone is playing, it is held too, so you can tell Claude what to do next in your own words. A
+// question can be answered in your own words as well, as if typed at the keyboard; leave to use a
+// tool cannot. Hooks are answered as Claude Code reads them: an empty object lets it carry on as it
+// would have.
 
 import { fill, type AnnouncementView, type PlanView, type ReportView, type SessionView, type TrailStep, type WorkStatus, type WorkView, type WorkWords } from '@steward/engine';
 import { activityOf, clip, newsOf, planOf, stepDoing, summarize } from './dispatch.ts';
@@ -62,6 +65,9 @@ export interface WorkHost {
   complete(theme: string, title: string): void;
   /** Whether someone has played lately, so an announcement would be seen. */
   watching(): boolean;
+  /** Whether speech can be written down, so an announcement may be answered in your own words (no,
+   * if not said). */
+  hears?(): boolean;
   /** The work changed: held requests for the state are answered, and it is kept. */
   changed(): void;
 }
@@ -90,12 +96,21 @@ interface Session {
   /** The step of the plan last reported ('' for none), and the step under way in Claude's words. */
   reportedStep?: string;
   doingStep?: string;
+  /** Its turn was carried on with your words, so the next end of a turn comes from a hook
+   * (stop_hook_active) and is reported as any other. */
+  continued?: boolean;
 }
+
+/** An answer to an announcement: an option's place, your own words, or 'defer' (to the keyboard). */
+export type Answer = number | 'defer' | { text: string };
+
+/** The fields of an announcement that say who brings it. */
+type Brought = 'id' | 'session' | 'project' | 'steward' | 'office' | 'face' | 'crest';
 
 interface Pending {
   view: AnnouncementView;
-  /** Settles the hook waiting on it: the option's place, 'defer', or null when it gave up. */
-  settle: (choice: number | 'defer' | null) => void;
+  /** Settles the hook waiting on it: with the answer, or null when it gave up. */
+  settle: (answer: Answer | null) => void;
 }
 
 /** What the work keeps between starts: sessions and the open court. */
@@ -161,6 +176,7 @@ export class Work {
   private told = new Map<string, AnnouncementView>();
   private next = 1;
   private readonly holdMs: number;
+  private closed = false;
 
   constructor(host: WorkHost, saved: WorkSaved | null = null, opts: { holdMs?: number } = {}) {
     this.host = host;
@@ -185,6 +201,11 @@ export class Work {
     return this.pending.length > 0 || this.told.size > 0;
   }
 
+  /** Whether speech can be written down here. */
+  private hears(): boolean {
+    return this.host.hears?.() ?? false;
+  }
+
   saved(): WorkSaved {
     return { sessions: this.sessions, court: this.court, chosen: this.chosen };
   }
@@ -204,22 +225,30 @@ export class Work {
     return s.theme;
   }
 
-  /** The answer to an announcement: taken, not asked any more (answered already, or gone), or for an
-   * option it does not have. */
-  answer(id: string, choice: number | 'defer'): 'taken' | 'gone' | 'no such option' {
+  /** The answer to an announcement: taken, not asked any more (answered already, or gone), for an
+   * option it does not have, or in words it is not answered in. */
+  answer(id: string, given: Answer): 'taken' | 'gone' | 'no such option' | 'not in words' {
+    const unfit = (view: AnnouncementView) => {
+      if (typeof given === 'number' && (given < 0 || given >= view.options.length)) return 'no such option';
+      if (typeof given === 'object' && !view.speak) return 'not in words';
+      return null;
+    };
     const p = this.pending.find((x) => x.view.id === id);
     if (p) {
-      if (choice !== 'defer' && (choice < 0 || choice >= p.view.options.length)) return 'no such option';
-      p.settle(choice);
+      const no = unfit(p.view);
+      if (no) return no;
+      p.settle(given);
       return 'taken';
     }
     for (const [session, view] of this.told) {
       if (view.id !== id) continue;
+      const no = unfit(view);
+      if (no) return no;
       this.told.delete(session);
       const s = this.sessions.find((x) => x.id === session);
       // Its report has been seen, in the announcement.
       if (s?.report) s.report.seen = true;
-      if (choice === 1 && s) this.finish(s);
+      if (given === 1 && s) this.finish(s);
       this.host.changed();
       return 'taken';
     }
@@ -233,6 +262,20 @@ export class Work {
     s.report.seen = true;
     this.host.changed();
     return true;
+  }
+
+  /** `s` starts on a new piece of work: your prompt, or your words at the end of a turn. */
+  private begin(s: Session): void {
+    s.status = 'working';
+    s.since = this.host.now();
+    s.plan = null;
+    s.doingStep = '';
+    s.reportedStep = '';
+    s.trail = [];
+    s.changed = [];
+    s.report = null;
+    s.continued = false;
+    this.doing(s, 'thinking');
   }
 
   /** What `s` is doing now, kept with what it did before. */
@@ -283,15 +326,7 @@ export class Work {
         return { systemMessage: `Steward: this session plays in ${this.host.realm(s.theme)}, with ${w.steward} ${s.steward}.` };
       }
       case 'UserPromptSubmit':
-        s.status = 'working';
-        s.since = this.host.now();
-        s.plan = null;
-        s.doingStep = '';
-        s.reportedStep = '';
-        s.trail = [];
-        s.changed = [];
-        s.report = null;
-        this.doing(s, 'thinking');
+        this.begin(s);
         this.titled(s, text(input.session_title) || firstLine(text(input.prompt)));
         break;
       case 'PreToolUse':
@@ -308,14 +343,19 @@ export class Work {
       case 'Notification':
         if (text(input.notification_type) === 'idle_prompt') s.status = 'waiting';
         break;
-      case 'Stop':
+      case 'Stop': {
         s.status = 'waiting';
         s.activity = '';
-        if (input.stop_hook_active !== true) {
-          s.report = this.finished(s, text(input.last_assistant_message));
-          this.tell(s, s.report);
-        }
+        // A turn some other hook carried on ends quietly; one carried on with your words is
+        // reported as any other.
+        const ours = s.continued === true;
+        s.continued = false;
+        if (input.stop_hook_active === true && !ours) break;
+        s.report = this.finished(s, text(input.last_assistant_message));
+        if (this.hears() && this.host.watching()) return this.endOfTurn(s, s.report, gone);
+        this.tell(s, s.report);
         break;
+      }
       case 'SessionEnd':
         s.status = 'ended';
         s.activity = '';
@@ -424,9 +464,35 @@ export class Work {
   /** The end of a turn, told: what the session said last, in brief, to carry on from or call done. */
   private tell(s: Session, report: ReportView): void {
     if (!this.host.watching()) return;
+    this.told.set(s.id, { ...this.bringer(s), ...this.turn(s, report, false) });
+  }
+
+  /** The end of a turn as an announcement: what the session said last, in brief, with carry on and
+   * the work is done; held, it may be answered in your own words too. */
+  private turn(s: Session, report: ReportView, held: boolean): Omit<AnnouncementView, Brought> {
     const w = this.host.words(s.theme);
     const said = [report.summary, ...report.points].filter(Boolean).join(' ');
-    this.told.set(s.id, { ...this.bringer(s), kind: 'turn', heading: w.report, label: '', text: clip(said || 'Done.', SAID_MOST), options: [w.carry, w.done], notes: ['', w.ending], blocking: false });
+    return { kind: 'turn', heading: w.report, label: '', text: clip(said || 'Done.', SAID_MOST), options: [w.carry, w.done], notes: ['', w.ending], blocking: held, speak: held };
+  }
+
+  /** The end of a turn, held until you answer: carry on (Claude waits at the keyboard), the work is
+   * done, or your own words, which Claude takes as what to do next. Sent back to the keyboard, it
+   * waits there; left too long, or given up by its hook, it is told instead. */
+  private async endOfTurn(s: Session, report: ReportView, gone?: AbortSignal): Promise<Record<string, unknown>> {
+    this.told.delete(s.id);
+    const answer = await this.hold(s, this.turn(s, report, true), gone, (a) => {
+      if (a === null) {
+        if (s.status !== 'ended' && !this.closed) this.tell(s, report);
+        return;
+      }
+      report.seen = true;
+      if (a === 1) this.finish(s);
+      if (typeof a === 'object') {
+        this.begin(s);
+        s.continued = true;
+      }
+    });
+    return answer !== null && typeof answer === 'object' ? { decision: 'block', reason: answer.text } : {};
   }
 
   /** The work of `s` is done: the reign in its theme ends with it. */
@@ -434,11 +500,13 @@ export class Work {
     this.host.complete(s.theme, s.project);
   }
 
-  /** Claude's questions, one at a time, each held until you answer it here. Any sent back to the
-   * keyboard, or left too long, and Claude Code asks them there as it would have. */
+  /** Claude's questions, one at a time, each held until you answer it here: with one of its
+   * options, or in your own words when speech can be written down. Any sent back to the keyboard,
+   * or left too long, and Claude Code asks them there as it would have. */
   private async ask(s: Session, input: unknown, gone?: AbortSignal): Promise<Record<string, unknown>> {
     const questions = ((input ?? {}) as { questions?: unknown }).questions;
     if (!Array.isArray(questions) || !questions.length || !this.host.watching()) return {};
+    const w = this.host.words(s.theme);
     s.status = 'asking';
     s.activity = '';
     const answers: Record<string, string> = {};
@@ -448,9 +516,9 @@ export class Work {
       const question = text(q.question);
       if (!question || !labels.length) return this.unheld(s);
       const notes = options.map((o) => clip(text(o.description), 120));
-      const choice = await this.hold(s, 'question', question, labels, { label: clip(text(q.header), 40), notes }, gone);
-      if (choice === null || choice === 'defer') return this.unheld(s);
-      answers[question] = labels[choice]!;
+      const answer = await this.hold(s, { kind: 'question', heading: w.audience, label: clip(text(q.header), 40), text: clip(question, SAID_MOST), options: labels, notes, blocking: true, speak: this.hears() }, gone);
+      if (answer === null || answer === 'defer') return this.unheld(s);
+      answers[question] = typeof answer === 'number' ? labels[answer]! : answer.text;
     }
     this.unheld(s, 'working');
     return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: { ...(input as object), answers } } };
@@ -462,42 +530,37 @@ export class Work {
     const w = this.host.words(s.theme);
     s.status = 'asking';
     s.activity = '';
-    const choice = await this.hold(s, 'permission', leaveText(tool, input), [w.allow, w.deny], {}, gone);
-    if (choice === null || choice === 'defer') return this.unheld(s);
+    const answer = await this.hold(s, { kind: 'permission', heading: w.leave, label: '', text: clip(leaveText(tool, input), SAID_MOST), options: [w.allow, w.deny], notes: ['', ''], blocking: true, speak: false }, gone);
+    if (typeof answer !== 'number') return this.unheld(s);
     this.unheld(s, 'working');
-    return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: choice === 0 ? 'allow' : 'deny' } } };
+    return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: answer === 0 ? 'allow' : 'deny' } } };
   }
 
   /** Who brings an announcement for `s`: its Steward, in its own theme. */
-  private bringer(s: Session): Pick<AnnouncementView, 'id' | 'session' | 'project' | 'steward' | 'office' | 'face' | 'crest'> {
+  private bringer(s: Session): Pick<AnnouncementView, Brought> {
     return { id: `a${this.next++}`, session: s.id, project: s.project, steward: s.steward, office: this.host.words(s.theme).steward, face: this.faceOf(s), crest: this.host.crest(s.theme) };
   }
 
-  /** An announcement for `s`, held until it is answered or the hold runs out (null). */
-  private hold(s: Session, kind: 'question' | 'permission', said: string, options: string[], more: { label?: string; notes?: string[] } = {}, gone?: AbortSignal): Promise<number | 'defer' | null> {
-    if (gone?.aborted) return Promise.resolve(null);
-    const w = this.host.words(s.theme);
-    const view: AnnouncementView = {
-      ...this.bringer(s),
-      kind,
-      heading: kind === 'permission' ? w.leave : w.audience,
-      label: more.label ?? '',
-      text: clip(said, SAID_MOST),
-      options,
-      notes: more.notes ?? options.map(() => ''),
-      blocking: true,
-    };
+  /** An announcement brought by `s`'s Steward, held until it is answered or the hold runs out
+   * (null). `settled` hears how it ended as it ends, before the game's state is next read. */
+  private hold(s: Session, said: Omit<AnnouncementView, Brought>, gone?: AbortSignal, settled?: (answer: Answer | null) => void): Promise<Answer | null> {
+    if (gone?.aborted) {
+      settled?.(null);
+      return Promise.resolve(null);
+    }
+    const view: AnnouncementView = { ...this.bringer(s), ...said };
     return new Promise((resolve) => {
       const timer = setTimeout(() => settle(null), this.holdMs);
       const giveUp = () => settle(null);
       gone?.addEventListener('abort', giveUp, { once: true });
-      const settle = (choice: number | 'defer' | null) => {
+      const settle = (answer: Answer | null) => {
         clearTimeout(timer);
         gone?.removeEventListener('abort', giveUp);
         if (!this.pending.some((p) => p.view === view)) return;
         this.pending = this.pending.filter((p) => p.view !== view);
+        settled?.(answer);
         this.host.changed();
-        resolve(choice);
+        resolve(answer);
       };
       this.pending.push({ view, settle });
       this.host.changed();
@@ -514,6 +577,7 @@ export class Work {
 
   /** Gives up every announcement still held (the game is closing): the keyboard takes them. */
   close(): void {
+    this.closed = true;
     for (const p of [...this.pending]) p.settle(null);
   }
 }

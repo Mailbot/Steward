@@ -11,8 +11,9 @@
 import type { AnnouncementView, Chronicle, ClientPack, DebugEntries, Difficulty, ReportView, State, StoryView, ThemeList, WorkView } from '@steward/engine';
 import { describe, expect, it } from 'vitest';
 import { Paused, type StewardApi } from '../src/api.ts';
-import { BUBBLE_STEP_MS, Game, SETTLE_MS, type Display } from '../src/game.ts';
-import { CONTENTS, reportParts, sameLayout, type Screen } from '../src/screens.ts';
+import { BUBBLE_STEP_MS, Game, PCM_MOST_BYTES, SECOND_MS, SETTLE_MS, type Display, type GameOptions } from '../src/game.ts';
+import { NO_MICROPHONE, type Microphone } from '../src/microphone.ts';
+import { CONTENTS, SPEAK_MOST_S, reportParts, sameLayout, type Screen } from '../src/screens.ts';
 import { FANTASY, STUB, announcement, chronicle, flush, item, last, report, session, state, visitor } from './helpers.ts';
 
 /** A server: plain calls answer at once (with the next of `states`, or the state as it is); a held
@@ -79,6 +80,30 @@ class FakeApi implements StewardApi {
   answer(announcement: string, choice: number | 'defer') {
     return this.reply(`answer:${announcement}:${choice}`);
   }
+  answerText(announcement: string, text: string) {
+    return this.reply(`answer:${announcement}:“${text}”`);
+  }
+  /** The sound sent to be written down, and what the server makes of it: words, or why not. */
+  voiced: Uint8Array[] = [];
+  heardAs: string | Error = 'Use SQLite';
+  /** Holds what is being written down until `wrote()`. */
+  holdVoice = false;
+  private writing: (() => void) | null = null;
+  voice(pcm: Uint8Array): Promise<string> {
+    this.calls.push(`voice:${pcm.length}`);
+    this.voiced.push(pcm);
+    const said = () => (this.heardAs instanceof Error ? Promise.reject(this.heardAs) : Promise.resolve(this.heardAs));
+    if (!this.holdVoice) return said();
+    return new Promise((resolve, reject) => {
+      this.writing = () => void said().then(resolve, reject);
+    });
+  }
+  /** What was held is written down. */
+  wrote(): void {
+    const w = this.writing;
+    this.writing = null;
+    w?.();
+  }
   openCourt(session: string) {
     return this.reply(`court:${session}`);
   }
@@ -131,7 +156,38 @@ class FakeDisplay implements Display {
   }
 }
 
-function setup(s = state()) {
+/** A microphone that hears what it is told to, while it is on. */
+class FakeMicrophone implements Microphone {
+  available = true;
+  on = false;
+  /** How many times it was turned on, and off. */
+  opened = 0;
+  closed = 0;
+  /** Whether it turns on when asked. */
+  works = true;
+  /** Where it was last told to send what it hears. */
+  private given: ((pcm: Uint8Array) => void) | null = null;
+  start(onFrame: (pcm: Uint8Array) => void): Promise<boolean> {
+    this.opened++;
+    if (!this.works) return Promise.resolve(false);
+    [this.on, this.given] = [true, onFrame];
+    return Promise.resolve(true);
+  }
+  stop(): void {
+    if (this.on) this.closed++;
+    this.on = false;
+  }
+  /** Hears `frames` tenths of a second while it is on, each filled with its own number from `from`. */
+  hear(frames = 1, from = 1): void {
+    for (let i = 0; i < frames && this.on; i++) this.given?.(new Uint8Array(3200).fill((from + i) % 256));
+  }
+  /** A frame that comes after all, once it has been turned off. */
+  late(): void {
+    this.given?.(new Uint8Array(3200).fill(99));
+  }
+}
+
+function setup(s = state(), more: GameOptions = {}) {
   const api = new FakeApi(s);
   const display = new FakeDisplay();
   const themes: string[] = [];
@@ -146,6 +202,7 @@ function setup(s = state()) {
     pollTries: 3,
     onTheme: (p) => themes.push(p.id),
     onState: (st) => levels.push(st.difficulty),
+    ...more,
   });
   /** The moment after an announcement appeared passes: the clock moves on, and its timers ring. */
   const settle = () => {
@@ -876,6 +933,324 @@ describe('what a session needs from you', () => {
     settle();
     expect([game.open, game.cursor, game.chosen]).toEqual([true, 0, null]);
     expect(display.text('said')).toBe(ASKED);
+  });
+});
+
+describe('answering in your own words', () => {
+  /** The response rows, as last shown. */
+  const rows = (d: FakeDisplay) => d.last.texts.filter((t) => t.name.startsWith('response')).map((t) => t.content);
+  /** The lines in the frame while your words are heard, without the spaces that centre them. */
+  const heard = (d: FakeDisplay) => d.text('hearing').split('\n').map((l) => l.trim()).filter(Boolean);
+  const answers = (api: FakeApi) => api.calls.filter((c) => c.startsWith('answer') || c.startsWith('voice'));
+  const turn = { id: 'a2', kind: 'turn' as const, heading: 'THE STEWARD REPORTS', label: '', text: 'All the tests pass.', options: ['Carry on', 'The work is done'], notes: ['', 'ends this reign with honour'], blocking: false };
+
+  /** What a session asks that may be answered in your own words (changed by `over`), on the list,
+   * with a microphone (or as `more` has it). */
+  async function onList(over: Partial<AnnouncementView> = {}, more: GameOptions = {}) {
+    const mic = new FakeMicrophone();
+    const g = setup(asking({ speak: true, ...over }), { microphone: mic, ...more });
+    await g.game.start();
+    g.settle();
+    await g.game.act('tap');
+    /** The seconds' timers ring, `n` times over. */
+    const seconds = (n = 1) => {
+      for (let i = 0; i < n; i++) {
+        const due = g.timers.filter((t) => t.ms === SECOND_MS);
+        g.timers.splice(0, g.timers.length, ...g.timers.filter((t) => t.ms !== SECOND_MS));
+        for (const t of due) t.f();
+      }
+    };
+    /** Down to the row for your words, and a tap there. */
+    const toWords = async () => {
+      const at = g.game.state!.work.announcement!.options.length + 1;
+      while (g.game.cursor < at) await g.game.act('down');
+      while (g.game.cursor > at) await g.game.act('up');
+      await g.game.act('tap');
+    };
+    /** Listens, hears `frames` tenths of a second, and taps: done. */
+    const say = async (frames = 10) => {
+      await toWords();
+      mic.hear(frames);
+      await g.game.act('tap');
+    };
+    return { ...g, mic, seconds, toWords, say };
+  }
+
+  it('are offered only when the announcement may be answered so and there is a microphone, in a row after the responses and before Confirm', async () => {
+    const cases: [speak: boolean, mic: Microphone, offered: boolean][] = [[true, new FakeMicrophone(), true], [true, NO_MICROPHONE, false], [false, new FakeMicrophone(), false]];
+    for (const [speak, mic, offered] of cases) {
+      const { display, game, settle } = setup(asking({ speak }), { microphone: mic });
+      await game.start();
+      settle();
+      await game.act('tap');
+      expect(rows(display).at(-1), `${speak} ${mic.available}`).toBe(offered ? '     ☆ Say your own answer' : '     ○ Keep it in memory');
+      for (let i = 0; i < 9; i++) await game.act('down');
+      expect(game.cursor).toBe(offered ? 5 : 4);
+      expect(display.text('confirm')).toMatch(/^▶ □ Confirm/);
+    }
+    // Without a microphone given at all, none.
+    const none = setup(asking({ speak: true }));
+    await none.game.start();
+    none.settle();
+    await none.game.act('tap');
+    expect(rows(none.display)).toHaveLength(3);
+    // The cursor's way: what is asked, each response, your words, Confirm.
+    const { display, game } = await onList();
+    const marked: [number, string | undefined][] = [];
+    for (let i = 0; i < 6; i++) {
+      marked.push([game.cursor, display.last.texts.find((t) => /^▶/.test(t.content))?.name]);
+      await game.act('down');
+    }
+    expect(marked).toEqual([[0, 'prompt'], [1, 'response1'], [2, 'response2'], [3, 'response3'], [4, 'response4'], [5, 'confirm']]);
+    expect(rows(display)[3]).toBe('     ☆ Say your own answer');
+  });
+
+  it('listen on a tap on their row, telling each second by words alone, and on a tap send what was heard to be written down; written down, it is chosen and open to read', async () => {
+    const { api, display, game, mic, seconds, toWords } = await onList();
+    api.holdVoice = true;
+    await toWords();
+    expect([mic.on, game.hearing]).toEqual([true, { stage: 'listening', seconds: 0 }]);
+    expect(heard(display)).toEqual(['● Listening… say it now', '0:00 / 0:30']);
+    expect(display.text('foot')).toMatch(/^Tap: done {3,}Hold: cancel$/);
+    expect(display.text('prompt')).toMatch(/^◇ Prompt · Cache · “Which database/);
+    mic.hear(4, 1);
+    const before = display.last;
+    seconds();
+    expect(heard(display)).toEqual(['● Listening… say it now', '0:01 / 0:30']);
+    expect(sameLayout(before, display.last)).toBe(true);
+    // A swipe while listening does nothing.
+    const drawn = display.screens.length;
+    await game.act('down');
+    await game.act('up');
+    expect(display.screens).toHaveLength(drawn);
+    mic.hear(6, 5);
+    // Held at the server while it is written down.
+    void game.act('tap');
+    await flush();
+    // Off, and what was heard sent, all of it in order.
+    expect([mic.on, mic.closed]).toEqual([false, 1]);
+    expect(answers(api)).toEqual(['voice:32000']);
+    expect(Array.from(api.voiced[0]!.filter((_, i) => i % 3200 === 0))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(heard(display)).toEqual(['○ Writing it down…']);
+    // While it is written down, the ring does nothing but leave.
+    const writing = display.screens.length;
+    for (const a of ['tap', 'long', 'down', 'up'] as const) await game.act(a);
+    expect(display.screens).toHaveLength(writing);
+    expect(answers(api)).toEqual(['voice:32000']);
+    await game.act('double');
+    expect(display.left).toBe(1);
+    seconds(3);
+    expect(display.screens).toHaveLength(writing);
+    api.wrote();
+    await flush();
+    expect([game.hearing, game.spoken, game.chosen, game.cursor, game.open]).toEqual([null, 'Use SQLite', 3, 4, true]);
+    expect(display.text('title')).toMatch(/^● Your answer {3,}chosen$/);
+    expect(display.text('said')).toBe('“Use SQLite”');
+    expect(display.text('foot')).toMatch(/^Tap: back to the list {3,}Hold: at the keyboard$/);
+    expect(display.text('prompt')).toMatch(/^◇ Prompt · Cache/);
+  });
+
+  it('send your words from Confirm as the answer, saying them; then the main screen', async () => {
+    const { api, display, game, say } = await onList();
+    await say();
+    await game.act('tap');
+    expect(rows(display)[3]).toBe('▶ ● Your answer: “Use SQLite”');
+    expect(display.text('foot')).toMatch(/Tap: say it again/);
+    await game.act('down');
+    expect(display.text('confirm')).toBe('▶ ■ Confirm your answer: “Use SQLite”');
+    api.states.push(answered(102));
+    await game.act('tap');
+    expect(answers(api)).toEqual(['voice:32000', 'answer:a1:“Use SQLite”']);
+    expect(game.view).toBe('main');
+  });
+
+  it('once a turn ends, say what to do next, and send it as the next instruction', async () => {
+    const { api, display, game, say } = await onList(turn);
+    expect(rows(display)).toEqual(['     ○ Carry on', '     ○ The work is done · ends this reign with honour', '     ☆ Say what to do next']);
+    api.heardAs = 'Now write the tests';
+    await say();
+    expect(display.text('title')).toMatch(/^● What to do next {3,}chosen$/);
+    await game.act('tap');
+    await game.act('down');
+    expect(display.text('confirm')).toBe('▶ ■ Confirm what to do next: “Now write the tests”');
+    api.states.push(answered(102));
+    await game.act('tap');
+    expect(answers(api)).toEqual(['voice:32000', 'answer:a2:“Now write the tests”']);
+  });
+
+  it('stop listening by themselves at 30 seconds, or at the most that may be sent, and send what was heard', async () => {
+    const { api, display, mic, seconds, toWords } = await onList();
+    await toWords();
+    mic.hear(5);
+    seconds(SPEAK_MOST_S - 1);
+    expect([mic.on, heard(display)[1]]).toEqual([true, '0:29 / 0:30']);
+    expect(answers(api)).toEqual([]);
+    seconds();
+    expect(mic.on).toBe(false);
+    await flush();
+    expect(answers(api)).toEqual(['voice:16000']);
+    // More sound than may be sent: cut at the most, then done.
+    const full = await onList();
+    await full.toWords();
+    full.mic.hear(PCM_MOST_BYTES / 3200 + 2);
+    await flush();
+    expect([full.mic.on, full.api.voiced[0]!.length]).toEqual([false, PCM_MOST_BYTES]);
+    expect(full.game.spoken).toBe('Use SQLite');
+  });
+
+  it('cancel on a hold: the microphone off, nothing sent, back to the list on their row, and nothing heard later counts', async () => {
+    const { api, display, game, mic, seconds, toWords } = await onList();
+    await toWords();
+    mic.hear(5);
+    await game.act('long');
+    expect([mic.on, game.hearing, game.spoken, game.chosen]).toEqual([false, null, null, null]);
+    expect(answers(api)).toEqual([]);
+    expect(rows(display)[3]).toBe('▶ ☆ Say your own answer');
+    const drawn = display.screens.length;
+    mic.late();
+    seconds(SPEAK_MOST_S);
+    await flush();
+    expect([display.screens.length, answers(api)]).toEqual([drawn, []]);
+    // A hold there is the keyboard's, as ever.
+    api.states.push(answered(102));
+    await game.act('long');
+    expect(answers(api)).toEqual(['answer:a1:defer']);
+  });
+
+  it('move the choice off your words when a response is chosen, and back on a tap without listening again', async () => {
+    const { api, display, game, mic, say } = await onList();
+    await say();
+    await game.act('tap');
+    for (let i = 0; i < 3; i++) await game.act('up');
+    await game.act('tap');
+    expect([game.chosen, game.spoken]).toEqual([0, 'Use SQLite']);
+    expect(rows(display)).toEqual(['▶ ● Redis', '     ○ SQLite · One file, nothing else to run', '     ○ Keep it in memory', '     ○ Your answer: “Use SQLite”']);
+    expect(display.text('confirm')).toBe('     ■ Confirm response 1: Redis');
+    for (let i = 0; i < 3; i++) await game.act('down');
+    expect(display.text('foot')).toMatch(/Tap: read it and choose it/);
+    await game.act('tap');
+    expect([game.chosen, game.open, mic.opened]).toEqual([3, true, 1]);
+    expect(display.text('title')).toMatch(/^● Your answer {3,}chosen$/);
+    await game.act('tap');
+    await game.act('down');
+    api.states.push(answered(102));
+    await game.act('tap');
+    expect(answers(api)).toEqual(['voice:32000', 'answer:a1:“Use SQLite”']);
+  });
+
+  it('listen again on a tap on your words once chosen, keeping the words until new ones are written down', async () => {
+    const { api, display, game, mic, say, toWords } = await onList();
+    await say();
+    await game.act('tap');
+    await toWords();
+    expect([mic.on, mic.opened]).toEqual([true, 2]);
+    await game.act('long');
+    expect([game.spoken, game.chosen]).toEqual(['Use SQLite', 3]);
+    expect(rows(display)[3]).toBe('▶ ● Your answer: “Use SQLite”');
+    api.heardAs = 'Keep it in memory after all';
+    await say();
+    expect([game.spoken, game.chosen, mic.opened]).toEqual(['Keep it in memory after all', 3, 3]);
+    expect(display.text('said')).toBe('“Keep it in memory after all”');
+  });
+
+  it('say why your words could not be had: a tap tries again, a hold goes back to the list', async () => {
+    const { api, display, game, mic, say, seconds } = await onList();
+    api.heardAs = new Error('speaking is off on the server');
+    await say();
+    expect(game.hearing).toEqual({ stage: 'failed', reason: 'speaking is off on the server' });
+    expect(heard(display)).toEqual(['○ Speaking is off on the server']);
+    expect(display.text('foot')).toMatch(/^Tap: try again {3,}Hold: back to the list$/);
+    // A swipe does nothing; a tap listens again.
+    const drawn = display.screens.length;
+    await game.act('down');
+    expect(display.screens).toHaveLength(drawn);
+    await game.act('tap');
+    expect([mic.on, mic.opened, heard(display)[0]]).toEqual([true, 2, '● Listening… say it now']);
+    // Nothing heard: not sent at all.
+    await game.act('tap');
+    expect(heard(display)).toEqual(['○ Nothing was heard']);
+    expect(answers(api)).toEqual(['voice:32000']);
+    // Heard, but no words in it.
+    api.heardAs = '  ';
+    await game.act('tap');
+    mic.hear(3);
+    await game.act('tap');
+    expect(heard(display)).toEqual(['○ No words were heard']);
+    // The microphone would not open.
+    mic.works = false;
+    await game.act('tap');
+    expect([mic.on, heard(display)]).toEqual([false, ['○ The microphone did not open']]);
+    seconds(2);
+    expect(heard(display)).toEqual(['○ The microphone did not open']);
+    await game.act('long');
+    expect([game.hearing, game.spoken, game.chosen]).toEqual([null, null, null]);
+    expect(rows(display)[3]).toBe('▶ ☆ Say your own answer');
+    // Then it works.
+    [mic.works, api.heardAs] = [true, 'Use SQLite'];
+    await game.act('tap');
+    mic.hear(2);
+    await game.act('tap');
+    expect(game.spoken).toBe('Use SQLite');
+  });
+
+  it('turn the microphone off and let the words go when the announcement is answered elsewhere, gone or another, mid-listen or while they are written down', async () => {
+    const elsewhere = await onList();
+    await elsewhere.toWords();
+    elsewhere.mic.hear(5);
+    await flush();
+    // The same one asked again: still listening.
+    elsewhere.api.change(asking({ speak: true }, { rev: 102 }));
+    await flush();
+    expect([elsewhere.mic.on, heard(elsewhere.display)[0]]).toEqual([true, '● Listening… say it now']);
+    elsewhere.api.change(answered(103));
+    await flush();
+    expect([elsewhere.mic.on, elsewhere.game.hearing, elsewhere.game.view]).toEqual([false, null, 'main']);
+    elsewhere.seconds(SPEAK_MOST_S);
+    elsewhere.mic.late();
+    await flush();
+    expect([answers(elsewhere.api), elsewhere.game.view]).toEqual([[], 'main']);
+
+    // Written down after it has gone: let go.
+    const writing = await onList();
+    writing.api.holdVoice = true;
+    await writing.toWords();
+    writing.mic.hear(10);
+    void writing.game.act('tap');
+    await flush();
+    expect(heard(writing.display)).toEqual(['○ Writing it down…']);
+    writing.api.change(answered(102));
+    await flush();
+    writing.api.wrote();
+    await flush();
+    expect([writing.game.spoken, writing.game.view, writing.display.text('who')]).toEqual([null, 'main', 'Baroness Aria Moonwhisper']);
+
+    // Another in its place: that one afresh, on what it asks.
+    const another = await onList();
+    await another.toWords();
+    another.api.change(asking({ id: 'a2', speak: true }, { rev: 102 }));
+    await flush();
+    expect([another.mic.on, another.game.hearing, another.game.cursor, another.game.open]).toEqual([false, null, 0, true]);
+
+    // No longer to be answered so (the server has stopped writing speech down): the words and
+    // their row go.
+    const off = await onList();
+    await off.say();
+    off.api.change(asking({ speak: false }, { rev: 102 }));
+    await flush();
+    expect([off.game.spoken, off.game.chosen]).toEqual([null, null]);
+    expect(rows(off.display)).toHaveLength(3);
+  });
+
+  it('turn the microphone off first on a double tap, or when the app goes out of sight', async () => {
+    const left = await onList();
+    await left.toWords();
+    await left.game.act('double');
+    expect([left.mic.on, left.display.left, left.game.hearing]).toEqual([false, 1, null]);
+    expect(rows(left.display)[3]).toBe('▶ ☆ Say your own answer');
+    const away = await onList();
+    await away.toWords();
+    await away.game.act('back');
+    expect([away.mic.on, away.game.hearing]).toEqual([false, null]);
   });
 });
 

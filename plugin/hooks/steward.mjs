@@ -3,7 +3,9 @@
 //
 //   node steward.mjs start   a session starts: connects this computer first, if it is not yet
 //   node steward.mjs tell    something happened (Claude Code does not wait for it)
-//   node steward.mjs ask     a question or a request for permission: waits for your answer
+//   node steward.mjs ask     a question, a request for permission, or the end of a turn: waits for
+//                            your answer (the game answers the end of a turn at once unless you
+//                            are playing and it can take your answer in spoken words)
 //
 // Connecting: Steward Cloud gives a code and a page to open. The page is shown when a session
 // starts; you sign in there and connect, and the next hook collects your token and keeps it in the
@@ -16,7 +18,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const CLOUD = 'https://steward-game.icyrock-968c3f81.australiaeast.azurecontainerapps.io';
-/** How long a question or a request for permission may wait for you (the server gives up first). */
+/** How long a question, a request for permission or the end of a turn may wait for you (the server
+ * gives up first). */
 const ASK_MS = 235_000;
 const TELL_MS = 8_000;
 

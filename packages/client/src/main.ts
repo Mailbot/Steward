@@ -8,7 +8,8 @@
 // game's are the theme's, and come with its pack. The settings choose where to play: your own
 // server, or Steward Cloud with the token you get by signing in there (the page says where, once
 // the cloud has said). The debug panel shows the latest model calls, decisions and pictures sent
-// while it is open.
+// while it is open. In the Even app the glasses' microphone hears your own words, to answer in
+// them where a session allows it; in a browser there is none.
 
 import { waitForEvenAppBridge, type EvenAppBridge } from '@evenrealities/even_hub_sdk';
 import { bitmap, drawSprite, sizeOf } from '@steward/art';
@@ -18,7 +19,8 @@ import { debugPanel } from './debug.ts';
 import { GlassesDisplay, type PictureSent } from './display.ts';
 import { rgba } from './draw.ts';
 import { Game, type Display } from './game.ts';
-import { actionOf, Debounce, type Action } from './input.ts';
+import { actionOf, Debounce, pcmOf, type Action } from './input.ts';
+import { GlassesMicrophone } from './microphone.ts';
 import { GREEN, PreviewDisplay } from './preview.ts';
 import { askedFrom, lately, planWords, reportPoints, sessionOrder, sessionState, stewardName, workOf } from './screens.ts';
 import { cloudOf, difficultyChoices, loadSettings, playing, saveSettings, signInAddress, themeChoices, type Built, type Store, type Where } from './settings.ts';
@@ -350,6 +352,8 @@ async function main(): Promise<void> {
       })
     : null;
   if (glasses) displays.push(glasses);
+  // In a plain browser there is no microphone, and answering in your own words is not offered.
+  const microphone = bridge ? new GlassesMicrophone(bridge, log) : undefined;
   pictureSent = debugPanelOn(() => api, () => glasses?.sent ?? []);
   $('where').textContent = bridge
     ? 'On your G2, with the ring: swipe up for ▲, down for ▼, hold for your sessions, double tap to leave.'
@@ -369,12 +373,16 @@ async function main(): Promise<void> {
     onError: (e) => {
       if (e instanceof TokenNeeded && e.signIn) showSignIn(e.signIn);
     },
+    microphone,
   });
   const act = (a: Action) => void game.act(a);
 
   if (bridge) {
     const once = new Debounce();
     bridge.onEvenHubEvent((event) => {
+      // What the microphone hears comes as events too.
+      const pcm = pcmOf(event);
+      if (pcm) return microphone?.heard(pcm);
       const a = actionOf(event);
       if (a && once.accept(a, performance.now())) act(a);
     });

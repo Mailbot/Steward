@@ -69,6 +69,21 @@
 // response chosen. Opening and closing make a new page; moving the cursor or choosing changes only
 // words and brightness.
 //
+// With a microphone, what may be answered in your own spoken words (a question, or what to do
+// next once a turn ends) has one more row before Confirm: "☆ Say your own answer". A tap there
+// listens, and what is asked stays above a bright frame that says so and for how long:
+//
+//   | +----+ ( ◇ Prompt · label · “the session's words, cut        ) | what is asked
+//   | |face| (   to two lines …”                                   ) |
+//   | +----+ +-----------------------------------------------------+ |
+//   |        |               ● Listening… say it now               | | the frame, bright: then
+//   |        |                     0:07 / 0:30                     | |   that they are written
+//   |        +-----------------------------------------------------+ |   down, or why not
+//   | Tap: done                                       Hold: cancel | foot (takes the ring)
+//
+// Once written down, your words are the response chosen, opened as a response is, and their row
+// says them ("● Your answer: “…”"), cut to the line.
+//
 // A Steward's report to court comes as news, and is read as what a session asks is, the court's
 // interface cleared away (no head, meters or bubble): the banner, the Steward's face, their name
 // (and how far through its plan their session is), their words in the scroll, and the foot. The
@@ -816,15 +831,27 @@ export function sessionsScreen({ work, cursor }: SessionsView, t: ClientPack): S
 // ---------- what a session needs from you ----------
 
 /** What a session needs from you, and where you are in it. The cursor is on one of its items: what
- * it asks (0), each response in turn (1 on), then Confirm, last. `chosen` is the response chosen,
- * by its place among the options (none at first); `open`, that the cursor's item is open to be
- * read in full. */
+ * it asks (0), each response in turn (1 on), then Confirm, last. With a microphone (`mic`), when
+ * it may be answered in your own spoken words, they are a response too, after the options.
+ * `chosen` is the response chosen, by its place among them (none at first); `open`, that the
+ * cursor's item is open to be read in full; `spoken`, your words once written down; `hearing`,
+ * that they are being heard or written down, or why they could not be. */
 export interface Asked {
   announcement: AnnouncementView;
   cursor: number;
   chosen?: number | null;
   open?: boolean;
+  mic?: boolean;
+  spoken?: string | null;
+  hearing?: Hearing | null;
 }
+
+/** Your own words, spoken: heard for so many seconds so far, being written down, or not written
+ * down, and why. */
+export type Hearing = { stage: 'listening'; seconds: number } | { stage: 'writing' } | { stage: 'failed'; reason: string };
+
+/** The longest you may speak, in seconds: the microphone stops by itself then. */
+export const SPEAK_MOST_S = 30;
 
 /** Said while Claude waits on the answer (on the phone, after the project). */
 export const WAITING = 'Claude is waiting on you';
@@ -832,8 +859,18 @@ export const WAITING = 'Claude is waiting on you';
 /** Where what a session asks comes from, and whether Claude waits on it. */
 export const askedFrom = (a: AnnouncementView): string => `from ${a.project}${a.blocking ? ` · ${WAITING}` : ''}`;
 
+/** Whether the list offers to hear your own words: the announcement may be answered so, and there
+ * is a microphone to hear them. */
+export const speaks = (a: AnnouncementView, mic = false): boolean => mic && a.speak === true;
+
+/** How many responses the list has: the options, then your own words when it offers them. */
+export const responseCount = (a: AnnouncementView, mic = false): number => a.options.length + (speaks(a, mic) ? 1 : 0);
+
+/** Your own words' place among the responses: after the options. */
+export const spokenAt = (a: AnnouncementView): number => a.options.length;
+
 /** The cursor's place on Confirm: after what is asked and each response. */
-export const confirmAt = (a: AnnouncementView): number => a.options.length + 1;
+export const confirmAt = (a: AnnouncementView, mic = false): number => responseCount(a, mic) + 1;
 
 /** More of the session's words than the glasses could ever take are not measured. */
 const SAID_MOST = 2000;
@@ -863,6 +900,29 @@ function promptTitle(a: AnnouncementView): string {
 /** A response in a line: its label, and what it means if Claude said. */
 const responseText = (a: AnnouncementView, i: number): string => [a.options[i] ?? '', a.notes[i] ?? ''].map(oneLine).filter(Boolean).join(' · ');
 
+/** What your own words are: once a turn ends, what to do next; else your answer. */
+const spokenName = (a: AnnouncementView): string => (a.kind === 'turn' ? 'What to do next' : 'Your answer');
+
+/** Words after `before`, quoted, and cut inside the quotes, marked "…", if the line is too short. */
+const quoted = (before: string, words: string, room: number): string => `${before}“${fitLine(words, room - width(before) - width('“”'))}”`;
+
+/** The row for your own words: to say them, until they are written down; then them, marked ● once
+ * chosen, cut to the line. */
+function spokenRow(a: AnnouncementView, words: string | null, chosen: boolean, room: number): string {
+  if (words === null) return fitLine(`☆ ${a.kind === 'turn' ? 'Say what to do next' : 'Say your own answer'}`, room);
+  return quoted(`${chosen ? '●' : '○'} ${spokenName(a)}: `, words, room);
+}
+
+/** What a tap on the row for your own words does: listens; with words there, chooses them (and
+ * opens them, to be read in full); or, chosen, listens again. */
+function spokenTap(words: string | null, chosen: boolean): string {
+  if (words === null) return 'Tap: say it';
+  return chosen ? 'Tap: say it again' : 'Tap: read it and choose it';
+}
+
+/** Seconds as a clock says them: "0:07". */
+const clockOf = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 /** The banner: what it is, and the project. */
 const BANNER: Border = { width: 1, level: DIM, radius: 8, pad: 3 };
 const BANNER_H = LINE + 2 * (BANNER.width + BANNER.pad) + 1;
@@ -890,8 +950,10 @@ const CONFIRM_Y = FOOT_Y - 4 - CONFIRM_H;
 /** The most responses listed at once (AskUserQuestion has four at most); with more, they follow
  * the cursor. */
 const RESPONSE_ROWS = Math.floor((CONFIRM_Y - ROWS_Y) / ROW_H);
-/** A response's row: its mark, then the label and what it means, after the cursor's room. */
-const RESPONSE_ROOM = OPEN_W - 2 * PAD - Math.max(width(POINTER), width(UNPOINTED)) - Math.max(width('○ '), width('● '));
+/** A row's room after the cursor's; a response's, after its mark too, for its label and what it
+ * means. */
+const ROW_ROOM = OPEN_W - 2 * PAD - Math.max(width(POINTER), width(UNPOINTED));
+const RESPONSE_ROOM = ROW_ROOM - Math.max(width('○ '), width('● '));
 /** A response open: its title under what is asked, and its scroll under that. */
 const RESPONSE_TITLE_Y = ROWS_Y;
 const RESPONSE_READ_Y = RESPONSE_TITLE_Y + ROW_H + 2;
@@ -978,9 +1040,10 @@ function promptBox(a: AnnouncementView, on: boolean): TextBox {
 /** An item open, to be read in full. What is asked: its title beside the face, and the session's
  * words in the scroll. A response: what is asked above it, then its title (its place, its label,
  * and that it is chosen), then in the scroll what it means, and its label too if the title cut it.
- * The scroll takes the ring; a tap goes back to the list. */
-function askedOpen(a: AnnouncementView, at: number, chosen: number | null): TextBox[] {
-  const back = a.options.length ? (at === 0 && chosen === null ? 'Tap: to the responses' : 'Tap: back to the list') : null;
+ * Your own words, as a response is: their title, and them in full in the scroll. The scroll takes
+ * the ring; a tap goes back to the list. */
+function askedOpen(a: AnnouncementView, at: number, chosen: number | null, count: number, words: string | null): TextBox[] {
+  const back = count ? (at === 0 && chosen === null ? 'Tap: to the responses' : 'Tap: back to the list') : null;
   if (at === 0) {
     const said = scrollBox(5, 'said', OPEN_X, READ_Y, (w) => fitLines(saidOf(a), w, EVERY_LINE).split('\n'));
     return [
@@ -990,6 +1053,11 @@ function askedOpen(a: AnnouncementView, at: number, chosen: number | null): Text
     ];
   }
   const i = at - 1;
+  if (i === spokenAt(a) && words !== null) {
+    const title = titleBox(RESPONSE_TITLE_Y, `${chosen === i ? '●' : '○'} ${spokenName(a)}`, chosen === i ? 'chosen' : '', BRIGHT);
+    const said = scrollBox(5, 'said', OPEN_X, RESPONSE_READ_Y, (w) => fitLines(`“${words}”`, w, EVERY_LINE).split('\n'));
+    return [promptBox(a, false), title, said.box, footBox([said.scrolls ? '▲▼ scroll' : null, back, holdHint(a)], false)];
+  }
   const label = oneLine(a.options[i] ?? '');
   const note = oneLine(a.notes[i] ?? '');
   const left = `${chosen === i ? '●' : '○'} Response ${at} of ${a.options.length} · ${label}`;
@@ -1000,46 +1068,82 @@ function askedOpen(a: AnnouncementView, at: number, chosen: number | null): Text
 }
 
 /** The list: what is asked; a row for each response (its label and what it means, cut to the
- * line), marked ● once chosen and a step brighter than the rest; and Confirm, dim until a
- * response is chosen, then saying which. The cursor's line is marked and brightest. The foot takes
- * the ring, since it never runs over and so passes every swipe on. */
-function askedList(a: AnnouncementView, at: number, chosen: number | null): TextBox[] {
+ * line), then one for your own words when it offers them, each marked ● once chosen and a step
+ * brighter than the rest; and Confirm, dim until a response is chosen, then saying which. The
+ * cursor's line is marked and brightest. The rows follow the cursor, four at a time. The foot
+ * takes the ring, since it never runs over and so passes every swipe on. */
+function askedList(a: AnnouncementView, at: number, chosen: number | null, count: number, words: string | null): TextBox[] {
   const n = a.options.length;
-  const shown = Math.min(n, RESPONSE_ROWS);
-  const from = firstShown(n, clamp(at - 1, 0, n - 1), shown);
+  const shown = Math.min(count, RESPONSE_ROWS);
+  const from = firstShown(count, clamp(at - 1, 0, count - 1), shown);
   const rows = Array.from({ length: shown }, (_, k): TextBox => {
     const i = from + k;
     const on = at === i + 1;
+    const row = i < n ? `${chosen === i ? '●' : '○'} ${fitLine(responseText(a, i), RESPONSE_ROOM)}` : spokenRow(a, words, chosen === i, ROW_ROOM);
     return {
       id: 7 + k, name: `response${k + 1}`, x: OPEN_X, y: ROWS_Y + k * ROW_H, w: OPEN_W, h: ROW_H,
-      content: `${on ? POINTER : UNPOINTED}${chosen === i ? '●' : '○'} ${fitLine(responseText(a, i), RESPONSE_ROOM)}`,
+      content: `${on ? POINTER : UNPOINTED}${row}`,
       level: on ? BRIGHT : chosen === i ? SOFT : DIM,
     };
   });
-  const onConfirm = at === n + 1;
+  const onConfirm = at === count + 1;
   const confirm: TextBox = {
     id: 11, name: 'confirm', x: OPEN_X, y: CONFIRM_Y, w: OPEN_W, h: CONFIRM_H, content: '', border: CONFIRM_FRAME,
     level: onConfirm ? BRIGHT : chosen === null ? FAINT : SOFT,
   };
-  const confirming = chosen === null ? '□ Confirm · choose a response first' : `■ Confirm response ${chosen + 1}: ${oneLine(a.options[chosen] ?? '')}`;
-  const tap = at === 0 ? 'Tap: read it' : onConfirm ? (chosen === null ? null : 'Tap: send this response') : responseWhole(a, at - 1) ? 'Tap: choose it' : 'Tap: read it and choose it';
+  const room = roomIn(confirm)[0] - width(POINTER);
+  const confirming =
+    chosen === null ? fitLine('□ Confirm · choose a response first', room)
+    : chosen === n && words !== null ? quoted(`■ Confirm ${lowerFirst(spokenName(a))}: `, words, room)
+    : fitLine(`■ Confirm response ${chosen + 1}: ${oneLine(a.options[chosen] ?? '')}`, room);
+  const tap =
+    at === 0 ? 'Tap: read it'
+    : onConfirm ? (chosen === null ? null : 'Tap: send this response')
+    : at - 1 === n ? spokenTap(words, chosen === n)
+    : responseWhole(a, at - 1) ? 'Tap: choose it' : 'Tap: read it and choose it';
   return [
     promptBox(a, at === 0),
     ...rows,
-    { ...confirm, content: `${onConfirm ? POINTER : UNPOINTED}${fitLine(confirming, roomIn(confirm)[0] - width(POINTER))}` },
+    { ...confirm, content: `${onConfirm ? POINTER : UNPOINTED}${confirming}` },
     footBox(['▲▼ move', tap, holdHint(a)], true),
   ];
 }
 
+/** Your own words being heard: what is asked above, as the list has it; under it, framed bright,
+ * that the microphone is listening and for how long so far, that the words are being written down,
+ * or why they could not be; and what the ring does. The same boxes throughout, so each second,
+ * and each step on, changes only words and brightness. */
+function askedHearing(a: AnnouncementView, h: Hearing): TextBox[] {
+  const box: TextBox = {
+    id: 5, name: 'hearing', x: OPEN_X, y: ROWS_Y, w: OPEN_W, h: FOOT_Y - 4 - ROWS_Y, content: '', border: READING,
+    level: h.stage === 'writing' ? SOFT : BRIGHT,
+  };
+  const [w] = roomIn(box);
+  const lines =
+    h.stage === 'listening' ? ['● Listening… say it now', `${clockOf(h.seconds)} / ${clockOf(SPEAK_MOST_S)}`]
+    : h.stage === 'writing' ? ['○ Writing it down…']
+    : fitLines(`○ ${upperFirst(oneLine(h.reason))}`, w, 2).split('\n');
+  const hints = h.stage === 'listening' ? ['Tap: done', 'Hold: cancel'] : h.stage === 'writing' ? ['One moment'] : ['Tap: try again', 'Hold: back to the list'];
+  return [
+    promptBox(a, false),
+    { ...box, content: ['', ...lines.map((line) => centred(fitLine(line, w), w))].join('\n') },
+    footBox(hints, true),
+  ];
+}
+
 /** What a session needs from you: the banner (what it is, and the project), its Steward's face,
- * and the item the cursor is on open to read, or the list. With nothing to choose from, what it
- * asks is all there is, open. */
-export function announcementScreen({ announcement: a, cursor, chosen = null, open = false }: Asked, t: ClientPack): Screen {
-  const n = a.options.length;
-  const at = clamp(cursor, 0, n + 1);
-  const pick = chosen !== null && Number.isInteger(chosen) && chosen >= 0 && chosen < n ? chosen : null;
+ * and the item the cursor is on open to read, the list, or your own words being heard. With
+ * nothing to choose from, what it asks is all there is, open. */
+export function announcementScreen({ announcement: a, cursor, chosen = null, open = false, mic = false, spoken = null, hearing = null }: Asked, t: ClientPack): Screen {
+  const count = responseCount(a, mic);
+  const at = clamp(cursor, 0, count + 1);
+  const words = speaks(a, mic) && spoken ? oneLine(spoken) || null : null;
+  const pick = chosen !== null && Number.isInteger(chosen) && chosen >= 0 && chosen < count && (chosen !== spokenAt(a) || words !== null) ? chosen : null;
+  // Your own words open only once there are some.
+  const opens = count === 0 || (open && at <= count && (at - 1 !== spokenAt(a) || words !== null));
+  const shown = hearing && speaks(a, mic) ? askedHearing(a, hearing) : opens ? askedOpen(a, at, pick, count, words) : askedList(a, at, pick, count, words);
   return {
-    texts: [bannerBox(a.heading, a.project), ...(n === 0 || (open && at <= n) ? askedOpen(a, at, pick) : askedList(a, at, pick))],
+    texts: [bannerBox(a.heading, a.project), ...shown],
     images: [smallFace({ kind: 'sprite', sprite: a.face, size: 'small' })],
     art: artOf(t),
   };

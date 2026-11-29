@@ -20,7 +20,7 @@
       { "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/steward.mjs", "tell"], "timeout": 15, "async": true }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/steward.mjs", "tell"], "timeout": 15, "async": true }] }
+      { "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/steward.mjs", "ask"], "timeout": 240 }] }
     ],
     "SessionEnd": [
       { "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/steward.mjs", "tell"], "timeout": 10 }] }

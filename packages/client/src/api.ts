@@ -1,6 +1,7 @@
-// The server (packages/server): the state, decisions, answers to your sessions, their courts and
-// their reports, the chronicle, the themes, the difficulty and the debug panel's entries. Every call times out, and says why it failed in words the glasses
-// can show. A request for the state may be held at the server (a long-poll) until its rev changes
+// The server (packages/server): the state, decisions, answers to your sessions (an option, or your
+// own words, spoken and written down by the server first), their courts and their reports, the
+// chronicle, the themes, the difficulty and the debug panel's entries. Every call times out, and
+// says why it failed in words the glasses can show. A request for the state may be held at the server (a long-poll) until its rev changes
 // or `wait` seconds pass. Theme packs are kept by their hash: a pack is fetched once. A call turned
 // away for its token says so, and where to sign in for one when the server says. A held request
 // turned away because no one has played for a while is a Paused.
@@ -17,6 +18,10 @@ export interface StewardApi {
   /** Answers what a session needs from you: an option, by its place, or 'defer' to answer at the
    * keyboard instead. */
   answer(announcement: string, choice: number | 'defer'): Promise<State>;
+  /** Answers what a session needs from you in your own words. */
+  answerText(announcement: string, text: string): Promise<State>;
+  /** What was said, written down: raw PCM, 16 kHz mono, signed 16-bit little-endian, 30 s at most. */
+  voice(pcm: Uint8Array<ArrayBuffer>): Promise<string>;
   /** Opens a session's court: the server plays its theme's realm. */
   openCourt(session: string): Promise<State>;
   /** Sets aside what a session reported when it finished, as seen. */
@@ -69,11 +74,25 @@ export interface HttpOptions {
 
 interface CallOptions {
   body?: unknown;
-  /** Time the server is asked to hold the call. */
+  /** Bytes sent as they are, of their own type, in place of a body of JSON. */
+  raw?: { type: string; bytes: Uint8Array<ArrayBuffer> };
+  /** Time the server is asked to hold the call, or takes over it. */
   holdMs?: number;
   signal?: AbortSignal;
   cache?: RequestCache;
+  /** What to say of a status turned away with no words of the server's. */
+  unsaid?: Partial<Record<number, string>>;
 }
+
+/** How long the server may take to write down what was said, on top of a call's usual time. */
+const VOICE_MS = 45_000;
+/** Why what was said was not written down, when the server does not say. */
+const VOICE_UNSAID: Partial<Record<number, string>> = {
+  400: 'too little was heard',
+  413: 'that was too long to send',
+  502: 'it could not be written down',
+  503: 'speaking is off on the server',
+};
 
 /** The server at `base` (e.g. http://192.168.1.20:8090; '' for this page's own). */
 export function httpApi(base: string, token: string | null, opts: HttpOptions = {}): StewardApi {
@@ -97,10 +116,10 @@ export function httpApi(base: string, token: string | null, opts: HttpOptions = 
       res = await send(root + path, {
         method,
         headers: {
-          ...(o.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(o.raw ? { 'Content-Type': o.raw.type } : o.body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: o.body === undefined ? undefined : JSON.stringify(o.body),
+        body: o.raw ? o.raw.bytes : o.body === undefined ? undefined : JSON.stringify(o.body),
         signal: ctrl.signal,
         cache: o.cache ?? 'no-store',
       });
@@ -118,7 +137,7 @@ export function httpApi(base: string, token: string | null, opts: HttpOptions = 
     }
     if (res.status === 409 && (json as { paused?: unknown } | null)?.paused === true) throw new Paused();
     const said = (json as { error?: unknown } | null)?.error;
-    if (!res.ok) throw new Error(typeof said === 'string' ? said : `the server said ${res.status}`);
+    if (!res.ok) throw new Error(typeof said === 'string' ? said : (o.unsaid?.[res.status] ?? `the server said ${res.status}`));
     if (!json || typeof json !== 'object') throw new Error('the server answered nonsense');
     return json as T;
   }
@@ -145,6 +164,12 @@ export function httpApi(base: string, token: string | null, opts: HttpOptions = 
     decide: (visitor, approve) => call('POST', '/api/decide', { body: { visitor, approve } }),
     succeed: () => call('POST', '/api/succession', { body: {} }),
     answer: (announcement, choice) => call('POST', '/api/answer', { body: { announcement, choice } }),
+    answerText: (announcement, text) => call('POST', '/api/answer', { body: { announcement, text } }),
+    voice: async (pcm) => {
+      const said = await call<{ text?: unknown }>('POST', '/api/voice', { raw: { type: 'audio/L16', bytes: pcm }, holdMs: VOICE_MS, unsaid: VOICE_UNSAID });
+      if (typeof said.text !== 'string') throw new Error('the server answered nonsense');
+      return said.text;
+    },
     openCourt: (session) => call('PUT', '/api/court', { body: { session } }),
     seen: (session) => call('POST', '/api/seen', { body: { session } }),
     chronicle: () => call('GET', '/api/chronicle'),

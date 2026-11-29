@@ -88,6 +88,40 @@ npm run steward -- replay tools/replay/bakery.json --server http://127.0.0.1:809
 
 It has two sessions, a question, leave to install packages and the end of a turn. `--speed 2` plays it twice as fast.
 
+## Speaking to Claude (experimental)
+
+If the server has a speech-to-text service, you can answer a session in your own words as well as by choosing an option:
+
+- **A question:** what you say is your answer, as if you had typed it at the keyboard instead of picking one of Claude's options.
+- **The end of a turn:** what you say is Claude's next instruction, and it carries on with it.
+
+The glasses record you and send the sound to the server, which writes it down and sends the text back. You read it and confirm it before it goes to Claude.
+
+This is experimental. It is made for the sound the Even Hub simulator sends, which comes from your computer's microphone, and the writing down has been tested, but it has not yet been tried on real G2 glasses.
+
+To turn it on, set the service in `.env`. For OpenAI:
+
+```bash
+STEWARD_TRANSCRIBE_URL=https://api.openai.com/v1
+STEWARD_TRANSCRIBE_KEY=<key>
+STEWARD_TRANSCRIBE_MODEL=gpt-4o-mini-transcribe
+```
+
+For Azure OpenAI, use the deployment's own address (Azure's `/openai/v1` address doesn't take speech):
+
+```bash
+STEWARD_TRANSCRIBE_URL=https://<resource>.openai.azure.com/openai/deployments/<deployment>?api-version=2025-03-01-preview
+STEWARD_TRANSCRIBE_KEY=<key>
+```
+
+A Whisper server of your own that speaks the same API works too. If it gets your language wrong, set `STEWARD_TRANSCRIBE_LANGUAGE` (`en`, say). Without `STEWARD_TRANSCRIBE_URL`, nothing changes.
+
+With it on, the end of a turn waits for your answer, as a question does, but only while you're playing (you've done something in the game in the last two minutes). Otherwise it is only told, and Claude stops at once, as before. Carry on, or hold to answer at the keyboard, and Claude stops and waits for you there; call the work done and the reign ends as before. If you don't answer within about four minutes, Claude stops as usual and the report stays on the glasses. The end of a turn now waits through the plugin's hook, so update the plugin; if you pasted the settings instead, print and paste them again.
+
+It costs little: gpt-4o-mini-transcribe is about $0.003 a minute of speech, so a short answer costs a fraction of a cent. The server writes down at most 40 answers in any ten minutes.
+
+What you say goes to the transcription service you set, and nowhere else. The server holds the sound in memory only while it's being written down and doesn't store it or the text; its log notes only how many seconds each answer was. The text you confirm goes to Claude, as typed words would.
+
 ## Put it on your glasses
 
 The Even app on your phone must be able to reach your server (the same Wi-Fi, or a VPN such as Tailscale).
@@ -141,6 +175,10 @@ Put these in `.env` (copy `.env.example`):
 | `STEWARD_MIN_ANSWER_MS` | `0` | The least time a visitor is in front of you before your answer is taken, in milliseconds. An answer sent sooner waits until then, so no one can answer faster than they can read, or make the model write faster than that. |
 | `STEWARD_ECHO` | `soft` | How often a petitioner's worry echoes what your Steward is working on: `off`, `soft` (about one in three) or `strong` (two in three). |
 | `STEWARD_PAUSE_MINUTES` | `0` | After this long with no one playing, a page left open stops checking the server, until its player plays again. `0` never pauses. |
+| `STEWARD_TRANSCRIBE_URL` | unset | A speech-to-text service that speaks OpenAI's API, up to its version (`https://api.openai.com/v1`). On Azure OpenAI, the deployment's address: `https://<resource>.openai.azure.com/openai/deployments/<deployment>?api-version=2025-03-01-preview`. When set, you can answer Claude in your own words (experimental; see above). |
+| `STEWARD_TRANSCRIBE_KEY` | unset | The speech-to-text service's key. |
+| `STEWARD_TRANSCRIBE_MODEL` | `gpt-4o-mini-transcribe` | The speech-to-text model. |
+| `STEWARD_TRANSCRIBE_LANGUAGE` | unset | The language you speak, such as `en`. Unset, the service works it out. |
 | `CORS_ORIGIN` | `*` | Who may call the API from another origin. |
 | `STEWARD_CLOUD` | unset | Steward Cloud's address, offered in the phone's settings. Built into the app: rebuild after changing it. |
 

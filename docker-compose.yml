@@ -41,6 +41,11 @@ services:
       STEWARD_MIN_ANSWER_MS: ${STEWARD_MIN_ANSWER_MS:-}
       STEWARD_PAUSE_MINUTES: ${STEWARD_PAUSE_MINUTES:-}
       STEWARD_ECHO: ${STEWARD_ECHO:-}
+      # Speech written down, to answer Claude in your own words (experimental; blank: off).
+      STEWARD_TRANSCRIBE_URL: ${STEWARD_TRANSCRIBE_URL:-}
+      STEWARD_TRANSCRIBE_KEY: ${STEWARD_TRANSCRIBE_KEY:-}
+      STEWARD_TRANSCRIBE_MODEL: ${STEWARD_TRANSCRIBE_MODEL:-}
+      STEWARD_TRANSCRIBE_LANGUAGE: ${STEWARD_TRANSCRIBE_LANGUAGE:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
     volumes:
       # Each theme's realm, kept across rulers and restarts, and custom themes in themes/<id>/.

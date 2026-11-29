@@ -179,6 +179,9 @@ export interface AnnouncementView {
   notes: string[];
   /** Whether the session is waiting on the answer; a turn's end only tells you, and waits for nothing. */
   blocking: boolean;
+  /** Whether it may be answered in your own words, spoken (a question, or what to do next once a
+   * turn ends): only while the server can write speech down, and the session waits on the answer. */
+  speak: boolean;
 }
 
 export interface WorkView {
@@ -314,10 +317,9 @@ export interface ThemeSwitchBody {
 /** The body of PUT /api/difficulty. */
 /** An answer to an announcement: the option chosen, by its place, or "defer" to answer at the
  * keyboard instead. */
-export interface AnswerBody {
-  announcement: string;
-  choice: number | 'defer';
-}
+/** An answer to what a session asks: one of its options (or defer, to the keyboard), or your own
+ * words where it takes them (its speak). */
+export type AnswerBody = { announcement: string; choice: number | 'defer' } | { announcement: string; text: string };
 
 /** Open a session's court. */
 export interface CourtBody {

@@ -16,5 +16,6 @@ export * from './openai.ts';
 export * from './paths.ts';
 export * from './store.ts';
 export * from './themes.ts';
+export * from './voice.ts';
 export * from './work.ts';
 export * from './link.ts';

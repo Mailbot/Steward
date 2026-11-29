@@ -1,8 +1,9 @@
 // What the player did on the R1 ring (or either temple, which send the same): a swipe up or down,
 // a tap, a double tap, a hold; or the app coming to the front, going back, or being closed. A
 // tap's event type is 0, which the glasses' messages may leave out: an event with no type is a tap.
+// The same events bring what the microphone hears, while it is open.
 
-import { OsEventTypeList as T, type EvenHubEvent } from '@evenrealities/even_hub_sdk';
+import { AudioEvent, OsEventTypeList as T, type EvenHubEvent } from '@evenrealities/even_hub_sdk';
 
 export type Action = 'up' | 'down' | 'tap' | 'double' | 'long' | 'front' | 'back' | 'closed';
 
@@ -21,6 +22,15 @@ const ACTIONS: Partial<Record<T, Action>> = {
 export function actionOf(event: EvenHubEvent): Action | null {
   const e = event.textEvent ?? event.listEvent ?? event.sysEvent;
   return e ? (ACTIONS[e.eventType ?? T.CLICK_EVENT] ?? null) : null;
+}
+
+/** The sound an event brings from the microphone, as bytes of PCM; null if it brings none. The app
+ * may pass it on as a list of numbers or as base64 rather than bytes. */
+export function pcmOf(event: EvenHubEvent): Uint8Array | null {
+  const a = event.audioEvent;
+  if (!a) return null;
+  const pcm = a.audioPcm instanceof Uint8Array ? a.audioPcm : AudioEvent.tryFromJson(a)?.audioPcm;
+  return pcm?.length ? pcm : null;
 }
 
 /** One gesture may arrive twice (as the box's event and as a system event): the same action again

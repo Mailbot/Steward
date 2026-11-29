@@ -30,17 +30,25 @@
 //                 one appears its Steward arrives (a card of their own) and the ring does nothing
 //                 else, so a swipe meant for a visitor cannot answer the session. Once it is
 //                 answered, the main screen. See answering() below.
+//   Your words    what may be answered in your own spoken words (and there is a microphone) has
+//                 a row for them before Confirm. A tap there listens; then tap: done (what was
+//                 heard is written down by the server), hold: cancel, back to the list; it stops
+//                 by itself at 30 s. Written down, the words are the response chosen, open to be
+//                 read in full; if they could not be, tap: try again, hold: back to the list. See
+//                 listen() below.
 // While the game is in front, one request for the state is held at the server (a long-poll), so a
 // new visitor shows as soon as it is written; a state whose rev has not changed is not drawn again.
 // A state names its theme by hash, so a switch made elsewhere is noticed: the new pack is fetched
 // before the state is drawn. When the server pauses the long-poll (no one has played for a while),
 // it stops, and the screen stays as it is: the player's next move carries on, and starts it again.
 
-import type { Chronicle, ClientPack, Difficulty, SessionView, State, ThemeList } from '@steward/engine';
+import type { AnnouncementView, Chronicle, ClientPack, Difficulty, SessionView, State, ThemeList } from '@steward/engine';
 import { Paused, type StewardApi } from './api.ts';
 import type { Action } from './input.ts';
+import { NO_MICROPHONE, PCM_BYTES, PCM_RATE, joined, type Microphone } from './microphone.ts';
 import {
   CONTENTS,
+  SPEAK_MOST_S,
   announcementScreen,
   arrivalScreen,
   bubbleOf,
@@ -55,13 +63,17 @@ import {
   reactionScreen,
   reportParts,
   reportScreen,
+  responseCount,
   responseWhole,
   rowOf,
   sectionPages,
   sessionOrder,
   sessionsScreen,
+  speaks,
+  spokenAt,
   workOf,
   type ChronicleAt,
+  type Hearing,
   type MainView,
   type Reaction,
   type Screen,
@@ -94,6 +106,8 @@ export interface GameOptions {
   /** Told when the server could not be reached or turned a call away (the page says where to
    * sign in for a token). */
   onError?: (error: Error) => void;
+  /** What hears your own words, to answer in them; with none, they are not offered. */
+  microphone?: Microphone;
 }
 
 type View = 'main' | 'reaction' | 'chronicle' | 'sessions' | 'announcement' | 'report';
@@ -111,6 +125,12 @@ export const SETTLE_MS = 700;
 
 /** How often the bubble's words move on a word, when they are longer than it. */
 export const BUBBLE_STEP_MS = 900;
+
+/** How often the time spent speaking is told. */
+export const SECOND_MS = 1000;
+
+/** The most sound sent to be written down: as long as anyone may speak. */
+export const PCM_MOST_BYTES = PCM_RATE * PCM_BYTES * SPEAK_MOST_S;
 
 const clamp = (n: number, least: number, most: number) => Math.min(Math.max(n, least), most);
 
@@ -133,10 +153,15 @@ export class Game {
   picked: string | null = null;
   /** Where the announcement's cursor is: on what it asks (0), a response (1 on), or Confirm. */
   cursor = 0;
-  /** The response chosen, by its place among the options; null until one is. */
+  /** The response chosen, by its place among the options (your own words after them); null until
+   * one is. */
   chosen: number | null = null;
   /** The cursor's item open, to be read in full. */
   open = true;
+  /** Your own words for what is asked, once written down. */
+  spoken: string | null = null;
+  /** While your words are heard or written down, or why they could not be. */
+  hearing: Hearing | null = null;
   /** The court's session whose report is read, as it was when opened, and the part of it shown. */
   report: SessionView | null = null;
   part = 0;
@@ -158,6 +183,13 @@ export class Game {
   private said = '';
   private tick = 0;
   private stepping = false;
+  private readonly mic: Microphone;
+  /** The sound heard so far, while listening, and how many bytes of it. */
+  private frames: Uint8Array[] = [];
+  private heardBytes = 0;
+  /** Bumped each time it listens and each time it stops, so a frame, a second or words written
+   * down from before are let go by. */
+  private listening = 0;
 
   constructor(api: StewardApi, displays: readonly Display[], opts: GameOptions = {}) {
     this.api = api;
@@ -165,11 +197,13 @@ export class Game {
     this.opts = opts;
     this.now = opts.now ?? (() => Date.now());
     this.after = opts.after ?? ((ms, f) => void setTimeout(f, ms));
+    this.mic = opts.microphone ?? NO_MICROPHONE;
   }
 
   /** Another server (the phone's settings): the game there. */
   useApi(api: StewardApi): Promise<void> {
     this.stopPoll();
+    this.stopHearing();
     this.api = api;
     this.chronicle = null;
     this.chronicleAt = CONTENTS;
@@ -213,7 +247,10 @@ export class Game {
       case 'arrival':
         return arrivalScreen(asked, t);
       case 'announcement':
-        return announcementScreen({ announcement: asked, cursor: this.cursor, chosen: this.chosen, open: this.open }, t);
+        return announcementScreen(
+          { announcement: asked, cursor: this.cursor, chosen: this.chosen, open: this.open, mic: this.mic.available, spoken: this.spoken, hearing: this.hearing },
+          t,
+        );
       case 'chronicle':
         return chronicleScreen({ chronicle: this.chronicle, error: this.chronicleError, ...this.chronicleAt }, t);
       case 'reaction':
@@ -228,6 +265,9 @@ export class Game {
   }
 
   render(): void {
+    // Your words are heard only while what they answer is shown (not while the server is out of
+    // reach, say).
+    if (this.hearing && this.shown() !== 'announcement') this.stopHearing();
     // The bubble's words start again from the beginning when they change.
     const bubble = this.shown() === 'main' ? bubbleOf(this.mainView(), this.theme) : null;
     if ((bubble?.said ?? '') !== this.said) [this.said, this.tick] = [bubble?.said ?? '', 0];
@@ -251,11 +291,15 @@ export class Game {
       return this.call(() => this.api.state());
     }
     if (action === 'back' || action === 'closed') {
-      // Out of sight: the long-poll stops; the game is kept on the server.
+      // Out of sight: the long-poll stops, and the microphone; the game is kept on the server.
       this.active = false;
       this.busy = false;
       this.generation++;
       this.stopPoll();
+      if (this.hearing?.stage === 'listening') {
+        this.stopHearing();
+        this.render();
+      }
       return;
     }
     if (this.view === 'announcement' && !this.error) return this.answering(action);
@@ -297,6 +341,14 @@ export class Game {
     return this.call(() => this.api.answer(announcement, choice));
   }
 
+  /** Answers what a session needs from you in your own words. Once the server has them, the main
+   * screen (or what else is asked). */
+  answerText(announcement: string, text: string): Promise<void> {
+    const a = workOf(this.state).announcement;
+    if (a?.id === announcement) this.opts.log?.(`answered ${a.project} in your own words`);
+    return this.call(() => this.api.answerText(announcement, text));
+  }
+
   /** Sets aside a session's report, as seen. One gone already (the session has started on
    * something new) leaves the state as it is to say so. */
   setAside(session: string): Promise<void> {
@@ -319,7 +371,12 @@ export class Game {
     this.render();
   }
 
+  /** The glasses ask whether to close the app; the microphone is off first. */
   private leave(): void {
+    if (this.hearing?.stage === 'listening') {
+      this.stopHearing();
+      this.render();
+    }
     for (const d of this.displays) d.leave?.();
   }
 
@@ -343,21 +400,24 @@ export class Game {
    * only past its top or end, which does nothing; a tap closes it, back to the list, the cursor on
    * it. On the list: a swipe moves the cursor; a tap opens what is asked, chooses a response
    * (opening it too when its row is cut short), or on Confirm sends the response chosen (with none,
-   * nothing). A hold leaves it to the keyboard (or carries on, when nothing waits on it). With
-   * nothing to choose from, what is asked stays open. For a moment after it appears, nothing but
-   * leaving. */
+   * nothing). On the row for your own words, a tap listens for them; once there are some, it
+   * chooses them and opens them, or, chosen already, listens again. A hold leaves it to the
+   * keyboard (or carries on, when nothing waits on it). With nothing to choose from, what is asked
+   * stays open. For a moment after it appears, nothing but leaving. */
   private answering(action: Action): Promise<void> | void {
     if (action === 'double') return this.leave();
     const a = workOf(this.state).announcement;
     if (!a || this.busy || this.arriving()) return;
+    if (this.hearing) return this.onHearing(action);
     if (action === 'long') return this.answer(a.id, a.blocking ? 'defer' : 0);
-    if (!a.options.length) return;
+    const mic = this.mic.available;
+    if (!responseCount(a, mic)) return;
     if (this.open) {
       if (action !== 'tap') return;
       this.open = false;
       return this.render();
     }
-    const last = confirmAt(a);
+    const last = confirmAt(a, mic);
     if (action === 'up' || action === 'down') {
       const cursor = clamp(this.cursor + (action === 'up' ? -1 : 1), 0, last);
       if (cursor === this.cursor) return;
@@ -365,10 +425,113 @@ export class Game {
       return this.render();
     }
     if (action !== 'tap') return;
-    if (this.cursor >= last) return this.chosen === null ? undefined : this.answer(a.id, this.chosen);
+    if (this.cursor >= last) return this.confirm(a);
+    const i = this.cursor - 1;
     if (this.cursor === 0) this.open = true;
-    else [this.chosen, this.open] = [this.cursor - 1, !responseWhole(a, this.cursor - 1)];
+    else if (i === spokenAt(a)) {
+      if (this.spoken === null || this.chosen === i) return this.listen();
+      [this.chosen, this.open] = [i, true];
+    } else [this.chosen, this.open] = [i, !responseWhole(a, i)];
     return this.render();
+  }
+
+  /** Sends the response chosen: an option, or your own words. With none, nothing. */
+  private confirm(a: AnnouncementView): Promise<void> | void {
+    if (this.chosen === null) return;
+    if (this.chosen !== spokenAt(a)) return this.answer(a.id, this.chosen);
+    if (this.spoken !== null) return this.answerText(a.id, this.spoken);
+  }
+
+  /** The ring while your own words are heard: a tap is done, and what was heard is written down; a
+   * hold cancels, back to the list. While they are written down, nothing. If they could not be, a
+   * tap listens again, and a hold goes back to the list. */
+  private onHearing(action: Action): Promise<void> | void {
+    const stage = this.hearing?.stage;
+    if (stage === 'writing') return;
+    if (action === 'tap') return stage === 'listening' ? this.written(this.listening) : this.listen();
+    if (action !== 'long') return;
+    this.stopHearing();
+    return this.render();
+  }
+
+  /** Listens for your own words: the microphone on, and the seconds told as they pass, until a tap
+   * (or the most anyone may speak) sends what was heard to be written down. */
+  private async listen(): Promise<void> {
+    this.stopHearing();
+    const n = ++this.listening;
+    [this.hearing, this.frames, this.heardBytes] = [{ stage: 'listening', seconds: 0 }, [], 0];
+    this.render();
+    let opened = false;
+    try {
+      opened = await this.mic.start((pcm) => this.heardFrame(n, pcm));
+    } catch (e) {
+      this.opts.log?.(`the microphone did not open: ${(e as Error).message}`);
+    }
+    if (n !== this.listening) return;
+    if (!opened) return this.couldNot(n, 'the microphone did not open');
+    this.after(SECOND_MS, () => this.second(n));
+  }
+
+  /** A frame heard while listening, kept up to the most that may be sent; at that, done. */
+  private heardFrame(n: number, pcm: Uint8Array): void {
+    if (n !== this.listening || this.hearing?.stage !== 'listening') return;
+    const kept = pcm.slice(0, PCM_MOST_BYTES - this.heardBytes);
+    this.frames.push(kept);
+    this.heardBytes += kept.length;
+    if (this.heardBytes >= PCM_MOST_BYTES) void this.written(n);
+  }
+
+  /** A second more heard: told, a change of words alone; at the most anyone may speak, done. */
+  private second(n: number): void {
+    if (n !== this.listening || this.hearing?.stage !== 'listening') return;
+    const seconds = this.hearing.seconds + 1;
+    if (seconds >= SPEAK_MOST_S) return void this.written(n);
+    this.hearing = { stage: 'listening', seconds };
+    this.render();
+    this.after(SECOND_MS, () => this.second(n));
+  }
+
+  /** Done listening: the microphone off, and what was heard written down by the server. Written
+   * down, the words are the response chosen, open to be read in full; else the view says why not.
+   * Words that come once it has stopped (cancelled, or what they answer gone) are let go by. */
+  private async written(n: number): Promise<void> {
+    const a = workOf(this.state).announcement;
+    if (!a || n !== this.listening || this.hearing?.stage !== 'listening') return;
+    this.mic.stop();
+    const pcm = joined(this.frames);
+    [this.frames, this.heardBytes] = [[], 0];
+    if (!pcm.length) return this.couldNot(n, 'nothing was heard');
+    this.hearing = { stage: 'writing' };
+    this.render();
+    let text: string;
+    try {
+      text = (await this.api.voice(pcm)).trim();
+    } catch (e) {
+      return this.couldNot(n, (e as Error).message);
+    }
+    if (n !== this.listening) return;
+    if (!text) return this.couldNot(n, 'no words were heard');
+    this.opts.log?.(`heard your answer to ${a.project}`);
+    const at = spokenAt(a);
+    [this.hearing, this.spoken, this.chosen, this.cursor, this.open] = [null, text, at, at + 1, true];
+    this.render();
+  }
+
+  /** Your words could not be had: the view says why, and a tap tries again. */
+  private couldNot(n: number, reason: string): void {
+    if (n !== this.listening) return;
+    this.opts.log?.(`could not hear you: ${reason}`);
+    this.hearing = { stage: 'failed', reason };
+    this.render();
+  }
+
+  /** Stops hearing your words, if it is: the microphone off, and what was heard (or is being
+   * written down) let go. */
+  private stopHearing(): void {
+    if (!this.hearing) return;
+    if (this.hearing.stage === 'listening') this.mic.stop();
+    this.listening++;
+    [this.hearing, this.frames, this.heardBytes] = [null, [], 0];
   }
 
   /** The ring on the sessions page: a swipe moves the cursor, a tap opens the row it is on (a
@@ -570,19 +733,27 @@ export class Game {
   }
 
   /** What a session needs from you takes the screen from whatever is on it, open on what it asks,
-   * nothing chosen; once nothing is asked, the main screen is back. */
+   * nothing chosen; once nothing is asked, the main screen is back. Your words for one that has
+   * gone (answered elsewhere, or no longer to be answered so) are no longer heard. */
   private heed(s: State): void {
     const a = workOf(s).announcement;
     if (!a) {
       this.heard = null;
+      this.stopHearing();
       if (this.view === 'announcement') this.view = 'main';
       return;
     }
     if (this.heard?.id !== a.id) {
       const heard = { id: a.id, at: this.now(), settled: false };
       this.heard = heard;
-      [this.cursor, this.chosen, this.open] = [0, null, true];
+      this.stopHearing();
+      [this.cursor, this.chosen, this.open, this.spoken] = [0, null, true, null];
       this.after(SETTLE_MS, () => this.settle(heard));
+    } else if (!speaks(a, this.mic.available) && (this.hearing || this.spoken !== null)) {
+      // The server has stopped writing speech down: your words go, and their row with them.
+      this.stopHearing();
+      if (this.chosen === spokenAt(a)) [this.chosen, this.open] = [null, false];
+      [this.spoken, this.cursor] = [null, Math.min(this.cursor, confirmAt(a))];
     }
     this.view = 'announcement';
     this.reaction = null;

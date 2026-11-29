@@ -4,13 +4,15 @@
 // Code takes it, or is left to the keyboard (sent back, left too long, or nobody watching); leave
 // to use a tool is granted or refused; the end of a turn is told without holding anything up, and
 // "the work is done" ends the reign; no answer is taken in the game while a session needs you; a
-// court opens on a session's theme; and hooks need the token like everything else.
+// court opens on a session's theme; and hooks need the token like everything else. With speech
+// written down: a question answered in your own words, and the end of a turn held while you play,
+// so your words become Claude's next instruction.
 
 import { cpSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { seededRng } from '@steward/engine';
-import { FileStore, Game, SAID_MOST, ThemeLibrary, activityOf, createApp, leaveText, listen, lookFor, memoryLogger, stewardFor, type Host } from '../src/index.ts';
+import { FileStore, Game, SAID_MOST, ThemeLibrary, activityOf, createApp, hookSettings, leaveText, listen, lookFor, memoryLogger, stewardFor, type Host, type Transcriber } from '../src/index.ts';
 import { ScriptWriter } from '../../engine/test/helpers.ts';
 import { THEMES_DIR, cleanUp, tempDir } from './helpers.ts';
 
@@ -25,12 +27,15 @@ afterEach(async () => {
   cleanUp();
 });
 
-async function start(holdMs = 5000) {
+/** Speech written down (the words are the client's to send; this only says it can be done). */
+const EAR: Transcriber = { transcribe: async () => 'words' };
+
+async function start(holdMs = 5000, transcriber: Transcriber | null = null) {
   const dir = tempDir('work');
   const library = new ThemeLibrary({ builtIn: THEMES_DIR, custom: null });
   library.scan();
   const log = memoryLogger();
-  const game = await Game.start({ library, store: new FileStore(join(dir, 'realms')), writer: new ScriptWriter(() => null), log, rng: seededRng(1), holdMs }, 'fantasy');
+  const game = await Game.start({ library, store: new FileStore(join(dir, 'realms')), writer: new ScriptWriter(() => null), log, rng: seededRng(1), holdMs, transcriber }, 'fantasy');
   await game.idle();
   const host = await listen(createApp({ game, log, token: TOKEN, webRoot: null }), { port: 0, host: '127.0.0.1', log });
   running.push({ game, host });
@@ -51,6 +56,11 @@ async function start(holdMs = 5000) {
 const question = {
   questions: [{ question: 'Which framework?', header: 'Framework', multiSelect: false, options: [{ label: 'React', description: 'Popular' }, { label: 'Svelte', description: 'Small' }] }],
 };
+
+/** Resolves once `ok` holds, or after two seconds. */
+async function soon(ok: () => Promise<boolean>): Promise<void> {
+  for (let i = 0; i < 100 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 20));
+}
 
 describe('a session', () => {
   it('is named by its first prompt, and given a Steward from its theme, whom the realm remembers', async () => {
@@ -288,6 +298,153 @@ describe('the end of a turn', () => {
   });
 });
 
+describe('your own words', () => {
+  it('answer a question as if typed at the keyboard, when speech can be written down', async () => {
+    const t = await start(5000, EAR);
+    await t.state();
+    const held = t.hook('PreToolUse', 's1', { tool_name: 'AskUserQuestion', tool_input: question });
+    await soon(async () => (await t.state()).work.announcement !== null);
+    const asked = (await t.state()).work.announcement;
+    expect(asked).toMatchObject({ kind: 'question', blocking: true, speak: true });
+    const answered = await t.call('POST', '/api/answer', { announcement: asked.id, text: '  Vue, with Vite  ' });
+    expect(answered.json.work.announcement).toBeNull();
+    expect((await held).json).toEqual({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: { ...question, answers: { 'Which framework?': 'Vue, with Vite' } } },
+    });
+  });
+
+  it('are refused for leave to use a tool, where speech cannot be written down, and when empty or too long', async () => {
+    const t = await start(5000, EAR);
+    await t.state();
+    const leave = t.hook('PermissionRequest', 's1', { tool_name: 'Bash', tool_input: { command: 'npm test' } });
+    await soon(async () => (await t.state()).work.announcement !== null);
+    const asked = (await t.state()).work.announcement;
+    expect(asked).toMatchObject({ kind: 'permission', speak: false });
+    expect(await t.call('POST', '/api/answer', { announcement: asked.id, text: 'yes' })).toMatchObject({ status: 400, json: { error: 'text: this is not answered in your own words; choose one of its options' } });
+    expect(await t.call('POST', '/api/answer', { announcement: asked.id, text: '   ' })).toMatchObject({ status: 400, json: { error: 'text: your own words, 1 to 2000 characters' } });
+    expect((await t.call('POST', '/api/answer', { announcement: asked.id, text: 'x'.repeat(2001) })).status).toBe(400);
+    expect((await t.call('POST', '/api/answer', { announcement: asked.id, text: 'yes', choice: 0 })).status).toBe(400);
+    expect((await t.call('POST', '/api/answer', { announcement: asked.id, choice: 0 })).status).toBe(200);
+    expect((await leave).json).toEqual({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
+
+    const off = await start();
+    await off.state();
+    const held = off.hook('PreToolUse', 's1', { tool_name: 'AskUserQuestion', tool_input: question });
+    await soon(async () => (await off.state()).work.announcement !== null);
+    const plain = (await off.state()).work.announcement;
+    expect(plain).toMatchObject({ kind: 'question', speak: false });
+    expect((await off.call('POST', '/api/answer', { announcement: plain.id, text: 'Vue' })).status).toBe(400);
+    await off.call('POST', '/api/answer', { announcement: plain.id, choice: 'defer' });
+    expect((await held).json).toEqual({});
+    // Nor is the end of a turn that is only told.
+    await off.hook('Stop', 's1', { last_assistant_message: 'Done.', stop_hook_active: false });
+    const told = (await off.state()).work.announcement;
+    expect(told).toMatchObject({ kind: 'turn', blocking: false, speak: false });
+    expect((await off.call('POST', '/api/answer', { announcement: told.id, text: 'More, please' })).status).toBe(400);
+    expect((await off.call('POST', '/api/answer', { announcement: told.id, choice: 2 })).status).toBe(400);
+    expect((await off.call('POST', '/api/answer', { announcement: told.id, choice: 0 })).status).toBe(200);
+  });
+});
+
+describe('the end of a turn, while you play and speech can be written down', () => {
+  type Started = Awaited<ReturnType<typeof start>>;
+  /** A turn of s1's ended, and held: what its hook will be answered, and the announcement. */
+  const ended = async (t: Started, said = 'The menu page is built.', more: Record<string, unknown> = {}) => {
+    const held = t.hook('Stop', 's1', { last_assistant_message: said, stop_hook_active: false, ...more });
+    await soon(async () => (await t.state()).work.announcement?.blocking === true);
+    return { held, asked: (await t.state()).work.announcement };
+  };
+
+  it('waits for you, and your words are what Claude does next', async () => {
+    const t = await start(5000, EAR);
+    await t.hook('UserPromptSubmit', 's1', { prompt: 'Build the bakery site' });
+    await t.state();
+    const first = await ended(t);
+    expect(first.asked).toMatchObject({ kind: 'turn', heading: 'THE STEWARD REPORTS', text: 'The menu page is built.', options: ['Carry on', 'The work is done'], notes: ['', 'ends this reign with honour'], blocking: true, speak: true });
+    const answered = await t.call('POST', '/api/answer', { announcement: first.asked.id, text: ' Now add a footer ' });
+    expect((await first.held).json).toEqual({ decision: 'block', reason: 'Now add a footer' });
+    // A new piece of work, as if you had typed it.
+    expect(answered.json.work).toMatchObject({ announcement: null, sessions: [{ status: 'working', activity: 'thinking', report: null }] });
+    // Carried on with your words, the turn's end comes from a hook, and is reported as any other.
+    const second = await ended(t, 'The footer is in.', { stop_hook_active: true });
+    expect(second.asked).toMatchObject({ kind: 'turn', text: 'The footer is in.', blocking: true, speak: true });
+    expect((await t.state()).work.sessions[0].report).toMatchObject({ summary: 'The footer is in.', seen: false });
+    await t.call('POST', '/api/answer', { announcement: second.asked.id, choice: 0 });
+    expect((await second.held).json).toEqual({});
+    // One that some other hook carried on ends quietly, as before.
+    expect((await t.hook('Stop', 's1', { last_assistant_message: 'And more.', stop_hook_active: true })).json).toEqual({});
+    expect((await t.state()).work.announcement).toBeNull();
+  });
+
+  it('takes up to 2000 characters of your words, in any alphabet', async () => {
+    const t = await start(5000, EAR);
+    await t.state();
+    const { held, asked } = await ended(t);
+    const words = 'é'.repeat(2000);
+    expect((await t.call('POST', '/api/answer', { announcement: asked.id, text: words })).status).toBe(200);
+    expect((await held).json).toEqual({ decision: 'block', reason: words });
+  });
+
+  it('lets Claude stop when you carry on, or call the work done, which ends the reign', async () => {
+    const t = await start(5000, EAR);
+    await t.hook('UserPromptSubmit', 's1', { prompt: 'Build the bakery site' });
+    const before = await t.state();
+    const first = await ended(t);
+    const carried = await t.call('POST', '/api/answer', { announcement: first.asked.id, choice: 0 });
+    expect(carried.json).toMatchObject({ reign: before.reign, work: { announcement: null } });
+    expect(carried.json.work.sessions[0].report.seen).toBe(true);
+    expect((await first.held).json).toEqual({});
+    await t.hook('UserPromptSubmit', 's1', { prompt: 'Now the order form' });
+    const second = await ended(t);
+    const done = await t.call('POST', '/api/answer', { announcement: second.asked.id, choice: 1 });
+    expect(done.json.reign).toBe(before.reign + 1);
+    expect((await second.held).json).toEqual({});
+    const facts = (await t.call('GET', '/api/chronicle')).json.facts as string[];
+    expect(facts.some((f) => /^The 1st ruler saw bakery-site done/.test(f))).toBe(true);
+  });
+
+  it('sent back to the keyboard, waits there; given up by its hook, or left too long, it is told instead', async () => {
+    const t = await start(5000, EAR);
+    await t.state();
+    const sentBack = await ended(t);
+    await t.call('POST', '/api/answer', { announcement: sentBack.asked.id, choice: 'defer' });
+    expect((await sentBack.held).json).toEqual({});
+    expect((await t.state()).work.announcement).toBeNull();
+
+    const gone = new AbortController();
+    const given = fetch(`http://127.0.0.1:${t.port}/api/hook`, {
+      method: 'POST',
+      signal: gone.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ hook_event_name: 'Stop', session_id: 's1', cwd: '/home/me/bakery-site', last_assistant_message: 'The menu page is built.', stop_hook_active: false }),
+    }).catch(() => null);
+    await soon(async () => (await t.state()).work.announcement?.blocking === true);
+    gone.abort();
+    await given;
+    await soon(async () => (await t.state()).work.announcement?.blocking === false);
+    expect((await t.state()).work.announcement).toMatchObject({ kind: 'turn', text: 'The menu page is built.', blocking: false, speak: false });
+
+    const quick = await start(300, EAR);
+    await quick.state();
+    const started = Date.now();
+    const late = await ended(quick);
+    expect((await late.held).json).toEqual({});
+    expect(Date.now() - started).toBeGreaterThanOrEqual(250);
+    expect((await quick.state()).work.announcement).toMatchObject({ kind: 'turn', blocking: false, speak: false });
+  });
+
+  it('is told at once, as before, when nobody is playing', async () => {
+    const t = await start(5000, EAR);
+    await t.hook('UserPromptSubmit', 's1', { prompt: 'Build the bakery site' });
+    const started = Date.now();
+    expect((await t.hook('Stop', 's1', { last_assistant_message: 'Done.', stop_hook_active: false })).json).toEqual({});
+    expect(Date.now() - started).toBeLessThan(250);
+    const { work } = await t.state();
+    expect(work.announcement).toBeNull();
+    expect(work.sessions[0].report).toMatchObject({ summary: 'Done.', seen: false });
+  });
+});
+
 describe('a court', () => {
   it('opens on the session\'s theme', async () => {
     const t = await start();
@@ -331,6 +488,13 @@ describe('hooks', () => {
   it('need the token', async () => {
     const t = await start();
     expect((await t.call('POST', '/api/hook', { hook_event_name: 'SessionStart', session_id: 's1' }, null)).status).toBe(401);
+  });
+
+  it('pasted into the settings wait as long for the end of a turn as for a question', () => {
+    const { hooks } = hookSettings('http://127.0.0.1:8090/', 'tok');
+    const hook = { type: 'http', url: 'http://127.0.0.1:8090/api/hook', timeout: 240, headers: { Authorization: 'Bearer tok' } };
+    expect(hooks.Stop).toEqual([{ hooks: [hook] }]);
+    expect(hooks.PreToolUse![0]).toEqual({ matcher: 'AskUserQuestion', hooks: [hook] });
   });
 
   it('that only tell never hold a question; the hook that waits for it does', async () => {

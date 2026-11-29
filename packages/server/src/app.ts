@@ -10,7 +10,11 @@
 //   PUT  /api/theme {id}                   switch theme
 //   PUT  /api/difficulty {level}           easy, normal or hard, from the next visitor (the realm keeps it)
 //   POST /api/hook                         a Claude Code hook (work.ts): answered once there is an answer
-//   POST /api/answer {announcement, choice} the answer to what a session needs from you, or "defer"
+//   POST /api/answer {announcement, choice} the answer to what a session needs from you, or "defer";
+//        {announcement, text}              or your own words, to one that may be answered so (speak)
+//   GET  /api/voice                        whether speech can be written down here: {on}
+//   POST /api/voice                        speech, as raw PCM (16-bit little-endian, 16 kHz, mono, 30 s
+//                                          at most), written down: {text}
 //   PUT  /api/court {session}              open a session's court: its theme's realm is played
 //   POST /api/seen {session}               set aside a session's report, as seen
 //   GET  /api/debug                        the latest model calls and decisions (the phone's debug panel)
@@ -27,8 +31,10 @@
 // long (anything but the page's automatic checks: a held request for the state, and the debug
 // panel's), a held request is turned away at once as paused, so a page left open stops asking, and
 // the server can rest; the player's next move carries on. The app's own files carry no secrets and
-// are served to anyone. A body is 4 KB at most. When something fails the reply says so plainly;
-// what went wrong goes to the log alone.
+// are served to anyone. A body is 4 KB at most (a hook's 2 MB, an answer's 16 KB, speech 30 s).
+// Speech is kept in memory only while it is written down, and only its length is logged; this
+// server writes down so much in ten minutes, for every player together. When something fails the
+// reply says so plainly; what went wrong goes to the log alone.
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -40,6 +46,8 @@ import type { Game } from './game.ts';
 import { CODE, LINK_MS, Links } from './link.ts';
 import type { Logger } from './log.ts';
 import { isInside } from './paths.ts';
+import { MAX_SPEECH_BYTES, MIN_SPEECH_BYTES, speechSeconds, wavOf } from './voice.ts';
+import type { Answer } from './work.ts';
 
 export type Handler = (req: Request) => Promise<Response>;
 
@@ -62,16 +70,25 @@ export interface AppOptions {
   corsOrigin?: string;
   /** The built app's folder, or null to serve the API alone. */
   webRoot?: string | null;
+  /** How many pieces of speech this server writes down in VOICE_WINDOW_MS, for every player
+   * together (VOICE_PER_WINDOW by default). */
+  voicePerWindow?: number;
 }
 
 /** How many links one address may start in a window. */
 export const LINKS_PER_WINDOW = 20;
 export const LINKS_WINDOW_MS = 10 * 60_000;
+/** How many pieces of speech are written down in a window, at most. */
+export const VOICE_PER_WINDOW = 40;
+export const VOICE_WINDOW_MS = 10 * 60_000;
 
 /** A body is a few bytes; anything bigger is not one. */
 export const MAX_BODY = 4096;
 /** A hook's body can carry a whole file a tool wrote. */
 export const MAX_HOOK_BODY = 2 * 1024 * 1024;
+/** The most an answer in your own words may run to, in characters, and its body in bytes. */
+export const MAX_ANSWER_TEXT = 2000;
+export const MAX_ANSWER_BODY = 16 * 1024;
 /** The longest a request for the state is held. */
 export const MAX_WAIT_S = 30;
 
@@ -125,11 +142,11 @@ function decoded(segment: string): string | null {
   }
 }
 
-/** The request's body as text; a reply instead if it is too big or not text. */
-async function readBody(req: Request, max = MAX_BODY): Promise<string | Response> {
-  const tooBig = () => problem(413, `a request is smaller than that (${max} bytes at most)`, { Connection: 'close' });
-  if (Number(req.headers.get('content-length') ?? 0) > max) return tooBig();
-  if (!req.body) return '';
+/** The request's body; a reply instead if it is bigger than `max` bytes (saying `tooBig`). */
+async function readBytes(req: Request, max: number, tooBig = `a request is smaller than that (${max} bytes at most)`): Promise<Uint8Array | Response> {
+  const refuse = () => problem(413, tooBig, { Connection: 'close' });
+  if (Number(req.headers.get('content-length') ?? 0) > max) return refuse();
+  if (!req.body) return new Uint8Array(0);
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -137,11 +154,18 @@ async function readBody(req: Request, max = MAX_BODY): Promise<string | Response
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > max) return tooBig();
+    if (size > max) return refuse();
     chunks.push(value);
   }
+  return Buffer.concat(chunks);
+}
+
+/** The request's body as text; a reply instead if it is too big or not text. */
+async function readBody(req: Request, max = MAX_BODY): Promise<string | Response> {
+  const bytes = await readBytes(req, max);
+  if (bytes instanceof Response) return bytes;
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
     return problem(400, 'the body is not text');
   }
@@ -202,6 +226,18 @@ export function createApp(opts: AppOptions): Handler {
     if (recent.length >= LINKS_PER_WINDOW) return true;
     started.set(from, [...recent, now]);
     return false;
+  };
+
+  // Speech written down costs each time, so this server writes down only so much in a window.
+  const voicePerWindow = opts.voicePerWindow ?? VOICE_PER_WINDOW;
+  let heard: number[] = [];
+  /** How long until more speech may be written down, in ms; 0: now, and it is counted. */
+  const voiceWait = (): number => {
+    const now = Date.now();
+    heard = heard.filter((t) => now - t < VOICE_WINDOW_MS);
+    if (heard.length >= voicePerWindow) return Math.max(1, heard[0]! + VOICE_WINDOW_MS - now);
+    heard.push(now);
+    return 0;
   };
 
   async function link(req: Request, url: URL): Promise<Response> {
@@ -280,14 +316,49 @@ export function createApp(opts: AppOptions): Handler {
   }
 
   async function postAnswer(req: Request, game: Game): Promise<Response> {
-    const body = await readObject(req);
+    const body = await readObject(req, MAX_ANSWER_BODY);
     if (body instanceof Response) return body;
-    const { announcement, choice } = body;
+    const { announcement, choice, text } = body;
     if (typeof announcement !== 'string' || !announcement || announcement.length > 64) return problem(400, 'announcement: the id of what you are answering');
-    if (choice !== 'defer' && !(Number.isInteger(choice) && (choice as number) >= 0)) return problem(400, 'choice: the place of the option chosen, or "defer"');
-    const state = await game.answer(announcement, choice as number | 'defer');
+    let given: Answer;
+    if (text !== undefined) {
+      if (choice !== undefined) return problem(400, 'a choice or text, not both');
+      const words = typeof text === 'string' ? text.trim() : '';
+      if (!words || words.length > MAX_ANSWER_TEXT) return problem(400, `text: your own words, 1 to ${MAX_ANSWER_TEXT} characters`);
+      given = { text: words };
+    } else {
+      if (choice !== 'defer' && !(Number.isInteger(choice) && (choice as number) >= 0)) return problem(400, 'choice: the place of the option chosen, or "defer"');
+      given = choice as number | 'defer';
+    }
+    const state = await game.answer(announcement, given);
     if (state === 'no such option') return problem(400, 'choice: there is no option at that place');
+    if (state === 'not in words') return problem(400, 'text: this is not answered in your own words; choose one of its options');
     return state === 'gone' ? problem(409, 'that has been answered already, or is no longer asked') : json(200, state);
+  }
+
+  async function postVoice(req: Request, game: Game): Promise<Response> {
+    const transcriber = game.transcriber();
+    if (!transcriber) return problem(503, 'voice is off');
+    const type = (req.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (type && type !== 'audio/l16' && type !== 'application/octet-stream') return problem(415, 'speech: raw PCM, 16-bit little-endian, 16 kHz, mono, as audio/L16 or application/octet-stream');
+    const body = await readBytes(req, MAX_SPEECH_BYTES, `speech is 30 s at most (${MAX_SPEECH_BYTES} bytes)`);
+    if (body instanceof Response) return body;
+    if (!body.byteLength) return problem(400, 'no speech: the body is empty');
+    if (body.byteLength < MIN_SPEECH_BYTES) return problem(400, 'too little speech to write down (0.3 s at least)');
+    const wait = voiceWait();
+    if (wait > 0) return problem(429, 'too much speech written down lately; try again in a few minutes', { 'Retry-After': String(Math.ceil(wait / 1000)) });
+    // Whole samples only.
+    const pcm = body.byteLength % 2 ? body.subarray(0, body.byteLength - 1) : body;
+    const seconds = speechSeconds(pcm.byteLength);
+    const started = Date.now();
+    try {
+      const text = await transcriber.transcribe(wavOf(pcm), req.signal);
+      log.info(`voice: ${seconds} s of speech written down in ${Date.now() - started} ms`);
+      return json(200, { text: text.trim() });
+    } catch (e) {
+      log.warn(`voice: ${seconds} s of speech could not be written down (${e instanceof Error ? e.message : String(e)})`);
+      return problem(502, 'the speech could not be written down; try again');
+    }
   }
 
   async function postSeen(req: Request, game: Game): Promise<Response> {
@@ -330,6 +401,7 @@ export function createApp(opts: AppOptions): Handler {
       '/api/debug': { GET: () => json(200, game.debug()) },
       '/api/hook': { POST: () => postHook(req, game) },
       '/api/answer': { POST: () => postAnswer(req, game) },
+      '/api/voice': { GET: () => json(200, { on: game.transcriber() !== null }), POST: () => postVoice(req, game) },
       '/api/court': { PUT: () => putCourt(req, game) },
       '/api/seen': { POST: () => postSeen(req, game) },
     };

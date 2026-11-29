@@ -2,13 +2,16 @@
 // what it should be is said in the log, and its default is used. The model is Ollama's, or an
 // OpenAI-style API's (STEWARD_MODEL_API=openai, with OPENAI_BASE_URL and OPENAI_API_KEY). The last
 // four are the knobs a measured run turns: petitions written ahead, the stall limit, tokens per
-// answer by kind, and how long Ollama keeps the model loaded.
+// answer by kind, and how long Ollama keeps the model loaded. Speech is written down only when
+// STEWARD_TRANSCRIBE_URL is set: then a question or the end of a turn can be answered in your own
+// words (voice.ts).
 
 import { DIFFICULTIES, QUEUE_TARGET, REQUEST_KINDS, VISITOR_KINDS, isDifficulty, type Difficulty, type RequestKind } from '@steward/engine';
 import { DEFAULT_THEME } from './game.ts';
 import type { Logger } from './log.ts';
 import { DEFAULT_KEEP_ALIVE, DEFAULT_MAJOR_PREDICT, DEFAULT_NUM_PREDICT, DEFAULT_STALL_MS, defaultPredict } from './ollama.ts';
 import { DEFAULT_OPENAI_BASE, DEFAULT_OPENAI_MODEL } from './openai.ts';
+import { DEFAULT_TRANSCRIBE_MODEL, transcriptionsUrl } from './voice.ts';
 
 /** Which kind of service writes the visitors. */
 export const MODEL_APIS = ['ollama', 'openai'] as const;
@@ -17,6 +20,16 @@ export type ModelApi = (typeof MODEL_APIS)[number];
 /** The most tokens an answer may run to, for each kind: each kind of visitor, and `major`, a
  * major story's outline. */
 export type NumPredict = Record<RequestKind, number>;
+
+/** The service that writes speech down: an OpenAI-style API's address, up to its version (on Azure,
+ * the deployment's address with its api-version), its key, the model, and the language spoken
+ * (null: the service tells). */
+export interface TranscribeSettings {
+  url: string;
+  key: string | null;
+  model: string;
+  language: string | null;
+}
 
 export interface Config {
   port: number;
@@ -52,6 +65,8 @@ export interface Config {
   pauseAfterMs: number;
   /** How often a petitioner echoes what your Steward is working on (0: never). */
   echo: number;
+  /** Where speech is written down; null: it is not, and nothing is answered in spoken words. */
+  transcribe: TranscribeSettings | null;
 }
 
 /** STEWARD_ECHO: how often a petitioner's concern echoes your Steward's work. */
@@ -74,6 +89,7 @@ export const DEFAULTS = {
   keepAlive: DEFAULT_KEEP_ALIVE,
   minAnswerMs: 0,
   pauseMinutes: 0,
+  transcribeModel: DEFAULT_TRANSCRIBE_MODEL,
 } as const;
 
 /** The fewest and most tokens STEWARD_NUM_PREDICT may give a kind. */
@@ -136,6 +152,23 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>, op
   const whole = (key: string, fallback: number, min: number, max: number): number =>
     read(key, (v) => (Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max ? Number(v) : null), fallback, `a whole number from ${min} to ${max}`);
   const { min, max } = NUM_PREDICT_RANGE;
+  /** The transcription service, if its address is set (and is one). */
+  const transcribe = (): TranscribeSettings | null => {
+    if (set('STEWARD_TRANSCRIBE_URL') === null) {
+      for (const key of ['STEWARD_TRANSCRIBE_KEY', 'STEWARD_TRANSCRIBE_MODEL', 'STEWARD_TRANSCRIBE_LANGUAGE']) {
+        if (set(key) !== null) opts.log.warn(`${key} is set but STEWARD_TRANSCRIBE_URL is not, so voice is off`);
+      }
+      return null;
+    }
+    const url = read<string | null>('STEWARD_TRANSCRIBE_URL', (v) => (isWebAddress(v) ? v : null), null, 'an http or https address', 'none, so voice is off');
+    if (url === null) return null;
+    return {
+      url,
+      key: set('STEWARD_TRANSCRIBE_KEY'),
+      model: set('STEWARD_TRANSCRIBE_MODEL') ?? DEFAULTS.transcribeModel,
+      language: read<string | null>('STEWARD_TRANSCRIBE_LANGUAGE', (v) => (/^[a-z]{2,3}$/i.test(v) ? v.toLowerCase() : null), null, 'a language code such as en', 'none (the service tells)'),
+    };
+  };
   const modelApi = read<ModelApi>('STEWARD_MODEL_API', (v) => ((MODEL_APIS as readonly string[]).includes(v) ? (v as ModelApi) : null), DEFAULTS.modelApi, `one of ${MODEL_APIS.join(', ')}`);
   return {
     port: whole('PORT', DEFAULTS.port, 0, 65535),
@@ -164,5 +197,15 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>, op
     minAnswerMs: whole('STEWARD_MIN_ANSWER_MS', DEFAULTS.minAnswerMs, 0, 60000),
     pauseAfterMs: whole('STEWARD_PAUSE_MINUTES', DEFAULTS.pauseMinutes, 0, 1440) * 60000,
     echo: read('STEWARD_ECHO', (v) => (v in ECHO_LEVELS ? ECHO_LEVELS[v as keyof typeof ECHO_LEVELS] : null), ECHO_LEVELS.soft as number, `one of ${Object.keys(ECHO_LEVELS).join(', ')}`, 'soft'),
+    transcribe: transcribe(),
   };
+}
+
+function isWebAddress(v: string): boolean {
+  try {
+    transcriptionsUrl(v);
+    return true;
+  } catch {
+    return false;
+  }
 }

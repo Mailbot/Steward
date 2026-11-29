@@ -1,15 +1,16 @@
 // The Steward plugin's hook script, run as Claude Code runs it (node, the hook on stdin) against a
 // real server: connecting to the cloud through the sign-in page, with nothing copied; a server of
-// your own with no token; what it tells and what it waits on; and never standing in Claude's way.
+// your own with no token; what it tells and what it waits on (the end of a turn too, so your
+// spoken words can carry Claude on); and never standing in Claude's way.
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { seededRng } from '@steward/engine';
-import { FileStore, Game, ThemeLibrary, createApp, listen, memoryLogger, type Host } from '@steward/server';
+import { FileStore, Game, ThemeLibrary, createApp, listen, memoryLogger, type Host, type Transcriber } from '@steward/server';
 import { ScriptWriter } from '../../packages/engine/test/helpers.ts';
 import { THEMES_DIR, cleanUp, tempDir } from '../../packages/server/test/helpers.ts';
 
@@ -24,11 +25,11 @@ afterEach(async () => {
   cleanUp();
 });
 
-async function serve(cloud: boolean) {
+async function serve(cloud: boolean, transcriber: Transcriber | null = null) {
   const library = new ThemeLibrary({ builtIn: THEMES_DIR, custom: null });
   library.scan();
   const log = memoryLogger();
-  const game = await Game.start({ library, store: new FileStore(join(tempDir('plugin'), 'realms')), writer: new ScriptWriter(() => null), log, rng: seededRng(1), holdMs: 5000 }, 'fantasy');
+  const game = await Game.start({ library, store: new FileStore(join(tempDir('plugin'), 'realms')), writer: new ScriptWriter(() => null), log, rng: seededRng(1), holdMs: 5000, transcriber }, 'fantasy');
   const app = cloud
     ? createApp({ game: async (t) => (t === 'player-token' ? game : null), signIn: 'https://sign-in.example', log, webRoot: null })
     : createApp({ game, log, webRoot: null });
@@ -121,13 +122,32 @@ describe('the plugin', () => {
     expect(game.state().work.sessions[0]!.activity).not.toBe('asking you');
   });
 
+  it('waits on the end of a turn, and brings back your words for Claude to carry on with', async () => {
+    const hooks = JSON.parse(readFileSync(join(dirname(SCRIPT), 'hooks.json'), 'utf8')).hooks;
+    expect(hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/steward.mjs', 'ask'], timeout: 240 }] }]);
+    const { game, server } = await serve(false, { transcribe: async () => 'words' });
+    const env = { CLAUDE_PLUGIN_OPTION_SERVER: server, CLAUDE_PLUGIN_DATA: tempDir('plugin-data') };
+    await run('start', { hook_event_name: 'SessionStart' }, env);
+    const stop = { hook_event_name: 'Stop', last_assistant_message: 'The menu page is built.', stop_hook_active: false };
+    // Nobody playing: answered at once, with nothing to say.
+    expect(await run('ask', stop, env)).toEqual({ code: 0, out: '' });
+    game.touch();
+    const ended = run('ask', stop, env);
+    for (let i = 0; i < 100 && !game.state().work.announcement?.blocking; i++) await new Promise((r) => setTimeout(r, 30));
+    const asked = game.state().work.announcement!;
+    expect(asked).toMatchObject({ kind: 'turn', blocking: true, speak: true });
+    await game.answer(asked.id, { text: 'Now add a footer' });
+    expect(await ended).toEqual({ code: 0, out: JSON.stringify({ decision: 'block', reason: 'Now add a footer' }) });
+  });
+
   it('never stands in the way: no server, or a token no longer taken, and Claude carries on', async () => {
     const data = tempDir('plugin-data');
-    const gone = await run('ask', { hook_event_name: 'PermissionRequest', tool_name: 'Bash' }, { CLAUDE_PLUGIN_OPTION_SERVER: 'http://127.0.0.1:9', CLAUDE_PLUGIN_DATA: data });
-    expect(gone).toEqual({ code: 0, out: '' });
+    const nowhere = { CLAUDE_PLUGIN_OPTION_SERVER: 'http://127.0.0.1:9', CLAUDE_PLUGIN_DATA: data };
+    expect(await run('ask', { hook_event_name: 'PermissionRequest', tool_name: 'Bash' }, nowhere)).toEqual({ code: 0, out: '' });
+    expect(await run('ask', { hook_event_name: 'Stop', stop_hook_active: false }, nowhere)).toEqual({ code: 0, out: '' });
     const { server } = await serve(true);
     writeFileSync(join(data, 'link.json'), JSON.stringify({ server, token: 'old-token' }));
-    expect(await run('tell', { hook_event_name: 'Stop' }, { CLAUDE_PLUGIN_OPTION_SERVER: server, CLAUDE_PLUGIN_DATA: data })).toEqual({ code: 0, out: '' });
+    expect(await run('ask', { hook_event_name: 'Stop' }, { CLAUDE_PLUGIN_OPTION_SERVER: server, CLAUDE_PLUGIN_DATA: data })).toEqual({ code: 0, out: '' });
     expect(existsSync(join(data, 'link.json'))).toBe(false);
   });
 });

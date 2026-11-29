@@ -1,8 +1,10 @@
 // The Claude Code settings that send a session's hooks to a Steward server: one HTTP hook per
 // event, with the token. Put them in ~/.claude/settings.json for every project, or in a project's
-// .claude/settings.local.json for one (never a settings file you commit: they hold your token). A hook that may wait for your answer (a question, or leave to use
-// a tool) is given four minutes; the rest are told and answered at once. If the server cannot be
-// reached, Claude Code carries on as if there were no hook.
+// .claude/settings.local.json for one (never a settings file you commit: they hold your token). A
+// hook that may wait for your answer (a question, leave to use a tool, or the end of a turn) is
+// given four minutes; the rest are told and answered at once, and so is the end of a turn unless
+// the server can write speech down and you are playing. If the server cannot be reached, Claude
+// Code carries on as if there were no hook.
 //
 // A session starts with its first prompt: Claude Code sends SessionStart only to commands, which the
 // Steward plugin uses. No Node imports here: the sign-in page builds the same settings in the browser.
@@ -17,7 +19,7 @@ export const HOOK_EVENTS: readonly (readonly [event: string, matcher: string | n
   ['PostToolUse', '*', 10],
   ['PermissionRequest', '*', 240],
   ['Notification', null, 10],
-  ['Stop', null, 10],
+  ['Stop', null, 240],
   ['SessionEnd', null, 5],
 ];
 

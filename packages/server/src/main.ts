@@ -13,7 +13,10 @@
 // `petition=160,news=80`; 420 each, and 1000 for a major story's outline, `major=`) and
 // STEWARD_KEEP_ALIVE (how long Ollama keeps the model loaded; 30m), STEWARD_MIN_ANSWER_MS (the
 // least time a visitor is before the ruler before an answer is taken; 0) and STEWARD_PAUSE_MINUTES
-// (how long no one may play before a page's automatic checks are paused; 0, never). See config.ts.
+// (how long no one may play before a page's automatic checks are paused; 0, never). Speech is
+// written down, so sessions can be answered in your own words, only with STEWARD_TRANSCRIBE_URL
+// (an OpenAI-style API, with STEWARD_TRANSCRIBE_KEY, STEWARD_TRANSCRIBE_MODEL, gpt-4o-mini-transcribe,
+// and STEWARD_TRANSCRIBE_LANGUAGE). See config.ts.
 //
 // `--health` asks a running server whether it is well, and exits 0 if so (the image's health
 // check: it has no shell or curl).
@@ -29,6 +32,7 @@ import { consoleLogger, modelLine } from './log.ts';
 import { modelText, modelWriter } from './model.ts';
 import { FileStore, memoryRealmStore } from './store.ts';
 import { ThemeLibrary } from './themes.ts';
+import { openAiTranscriber } from './voice.ts';
 
 const here = import.meta.dirname;
 /** The repository, from the source (src/) or from the bundle (dist/). */
@@ -68,7 +72,8 @@ async function main(args: readonly string[]): Promise<void> {
       debug.call(call);
     },
   });
-  const game = await Game.start({ library, store, writer, log, debug, target: config.queue, difficulty: config.difficulty, minAnswerMs: config.minAnswerMs, echo: config.echo }, start.id);
+  const transcriber = config.transcribe ? openAiTranscriber(config.transcribe) : null;
+  const game = await Game.start({ library, store, writer, log, debug, target: config.queue, difficulty: config.difficulty, minAnswerMs: config.minAnswerMs, echo: config.echo, transcriber }, start.id);
   const webRoot = existsSync(join(config.webRoot, 'index.html')) ? config.webRoot : null;
   const host = await listen(createApp({ game, log, token: config.token, corsOrigin: config.corsOrigin, webRoot, pauseAfterMs: config.pauseAfterMs }), { port: config.port, log });
 
@@ -80,6 +85,7 @@ async function main(args: readonly string[]): Promise<void> {
       `  visitors written by ${modelText(config)} (unreachable: the theme's book, after a moment)`,
       `  ${config.queue} petitions written ahead; stall limit ${config.stallMs} ms; tokens ${numPredictText(config.numPredict)}; ${config.modelApi === 'ollama' ? `model kept loaded ${config.keepAlive}; ` : ''}a new realm at difficulty ${config.difficulty}`,
       `  realms ${config.data ? `kept in ${join(config.data, 'realms')}` : 'not kept (set STEWARD_DATA)'}`,
+      `  speech ${config.transcribe ? `written down by ${config.transcribe.model} at ${config.transcribe.url}${config.transcribe.language ? ` (${config.transcribe.language})` : ''}` : 'not written down (set STEWARD_TRANSCRIBE_URL to answer sessions in your own words)'}`,
       `  the glasses app ${webRoot ? `served from ${webRoot}` : `not built (${join(config.webRoot, 'index.html')} missing): the API alone`}`,
       `  the API ${config.token ? 'needs STEWARD_TOKEN' : 'is open to anyone who can reach it'}${config.minAnswerMs ? `; an answer is taken ${config.minAnswerMs} ms after its visitor comes, at the soonest` : ''}${config.pauseAfterMs ? `; paused after ${config.pauseAfterMs / 60000} minutes with no one playing` : ''}`,
     ].join('\n'),

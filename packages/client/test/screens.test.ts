@@ -13,6 +13,10 @@ import {
   type Asked,
   arrivalScreen,
   BARS_X,
+  confirmAt,
+  type Hearing,
+  responseCount,
+  SPEAK_MOST_S,
   bubbleOf,
   bubbleSteps,
   bubbleWords,
@@ -1843,6 +1847,185 @@ describe('what a session needs from you, on the glasses', () => {
     expect(moves(view({ state: state({ work: { sessions: [], court: null, announcement: announcement() } }) }))).toEqual({});
     expect(moves(view({ state: state({ over: true, work: { sessions: [], court: null, announcement: announcement() } }) }))).toEqual({});
   });
+});
+
+describe('your own words, on the glasses', () => {
+  /** What a session asks that may be answered in your own words (changed by `over`), with a
+   * microphone to hear them, where `at` says. */
+  const spoken = (over: Parameters<typeof announcement>[0] = {}, at: Omit<Asked, 'announcement'> = { cursor: 0 }, t: ClientPack = FANTASY) =>
+    announcementScreen({ announcement: announcement({ speak: true, ...over }), mic: true, ...at }, t);
+  const turn = { kind: 'turn' as const, heading: 'THE STEWARD REPORTS', label: '', text: 'The site is built. All 12 tests pass.', options: ['Carry on', 'The work is done'], notes: ['', 'ends this reign with honour'], blocking: false };
+  const rows = (s: Screen) => s.texts.filter((t) => t.name.startsWith('response'));
+  const ring = (s: Screen) => s.texts.find((t) => t.capture)?.name;
+  /** The lines in the frame while your words are heard, without the spaces that centre them. */
+  const heard = (s: Screen) => text(s, 'hearing').split('\n').map((l) => l.trim());
+  /** The boxes whose words or brightness differ from one screen to the next. */
+  const changed = (a: Screen, b: Screen) => a.texts.filter((t, i) => t.content !== b.texts[i]!.content || t.level !== b.texts[i]!.level).map((t) => t.name);
+  const listening = (seconds: number, over: Parameters<typeof announcement>[0] = {}) => spoken(over, { cursor: 4, hearing: { stage: 'listening', seconds } });
+
+  it('are offered in a row before Confirm only when the announcement may be answered so and there is a microphone to hear them', () => {
+    const s = spoken();
+    expect(rows(s).map((r) => [r.content, r.level])).toEqual([['     ○ Redis', 2], ['     ○ SQLite · One file, nothing else to run', 2], ['     ○ Keep it in memory', 2], ['     ☆ Say your own answer', 2]]);
+    expect(geometry(s).filter(([name]) => String(name).startsWith('response') || name === 'confirm')).toEqual([
+      ['response1', 7, 64, 106, 512, 28],
+      ['response2', 8, 64, 134, 512, 28],
+      ['response3', 9, 64, 162, 512, 28],
+      ['response4', 10, 64, 190, 512, 28],
+      ['confirm', 11, 64, 220, 512, 36],
+    ]);
+    // Without a microphone, or when it may not be answered so, the list as ever.
+    const plain = announcementScreen({ announcement: announcement(), cursor: 0 }, FANTASY);
+    expect(announcementScreen({ announcement: announcement({ speak: true }), cursor: 0 }, FANTASY)).toEqual(plain);
+    expect(announcementScreen({ announcement: announcement(), cursor: 0, mic: true }, FANTASY)).toEqual(plain);
+    expect([responseCount(announcement({ speak: true })), responseCount(announcement({ speak: true }), true), responseCount(announcement(), true)]).toEqual([3, 4, 3]);
+    expect([confirmAt(announcement({ speak: true }), true), confirmAt(announcement({ speak: true }))]).toEqual([5, 4]);
+    // Once a turn ends: what to do next.
+    expect(rows(spoken(turn)).map((r) => r.content)).toEqual(['     ○ Carry on', '     ○ The work is done · ends this reign with honour', '     ☆ Say what to do next']);
+  });
+
+  it('put their row after the responses and before Confirm, the cursor\'s mark on it and brightest, and a tap there listens', () => {
+    const on = spoken({}, { cursor: 4 });
+    expect([rows(on)[3]!.content, rows(on)[3]!.level]).toEqual(['▶ ☆ Say your own answer', 4]);
+    expect(text(on, 'foot')).toMatch(/^▲▼ move {3,}Tap: say it {3,}Hold: at the keyboard$/);
+    expect(text(spoken({}, { cursor: 3 }), 'foot')).toMatch(/Tap: choose it/);
+    expect(text(spoken({}, { cursor: 5 }), 'confirm')).toBe('▶ □ Confirm · choose a response first');
+    expect(spoken({}, { cursor: 99 })).toEqual(spoken({}, { cursor: 5 }));
+    // The same boxes wherever the cursor is and whatever is chosen: words and brightness alone.
+    const screens = [0, 1, 2, 3, 4, 5].flatMap((cursor) => [null, 0, 3].map((chosen) => spoken({}, { cursor, chosen, spoken: 'Use SQLite' })));
+    for (const s of screens) {
+      expect(sameLayout(screens[0]!, s)).toBe(true);
+      expect(s.images).toEqual(screens[0]!.images);
+    }
+    expect(changed(spoken({}, { cursor: 3 }), spoken({}, { cursor: 4 }))).toEqual(['response3', 'response4', 'foot']);
+  });
+
+  it('say your words in their row once written down, chosen, and Confirm says them; another chosen, they stay to be chosen again', () => {
+    const s = spoken({}, { cursor: 4, chosen: 3, spoken: 'Use SQLite' });
+    expect([rows(s)[3]!.content, rows(s)[3]!.level]).toEqual(['▶ ● Your answer: “Use SQLite”', 4]);
+    expect([text(s, 'confirm'), box(s, 'confirm').level]).toEqual(['     ■ Confirm your answer: “Use SQLite”', 3]);
+    // Chosen already: a tap there listens again.
+    expect(text(s, 'foot')).toMatch(/^▲▼ move {3,}Tap: say it again {3,}Hold: at the keyboard$/);
+    expect(text(spoken({}, { cursor: 5, chosen: 3, spoken: 'Use SQLite' }), 'foot')).toMatch(/^▲▼ move {3,}Tap: send this response {3,}Hold: at the keyboard$/);
+    const other = spoken({}, { cursor: 4, chosen: 0, spoken: 'Use SQLite' });
+    expect(rows(other).map((r) => [r.content, r.level])).toEqual([['     ● Redis', 3], ['     ○ SQLite · One file, nothing else to run', 2], ['     ○ Keep it in memory', 2], ['▶ ○ Your answer: “Use SQLite”', 4]]);
+    expect(text(other, 'foot')).toMatch(/^▲▼ move {3,}Tap: read it and choose it {3,}Hold: at the keyboard$/);
+    expect(text(other, 'confirm')).toBe('     ■ Confirm response 1: Redis');
+    // Too long for the line: cut inside the quotes, marked.
+    const long = spoken({}, { cursor: 5, chosen: 3, spoken: LONG });
+    expect(rows(long)[3]!.content).toMatch(/^ {5}● Your answer: “Majesty, .*…”$/);
+    expect(text(long, 'confirm')).toMatch(/^▶ ■ Confirm your answer: “Majesty, .*…”$/);
+    // Once a turn ends, what to do next.
+    const next = spoken(turn, { cursor: 4, chosen: 2, spoken: 'Now write the\n  tests' });
+    expect(rows(next)[2]!.content).toBe('     ● What to do next: “Now write the tests”');
+    expect(text(next, 'confirm')).toBe('▶ ■ Confirm what to do next: “Now write the tests”');
+    // Not chosen and none written down: nothing chosen.
+    expect(spoken({}, { cursor: 5, chosen: 3 })).toEqual(spoken({}, { cursor: 5 }));
+  });
+
+  it('open as a response does: what is asked above, their title and that they are chosen, then the words in full in the scroll', () => {
+    const s = spoken({}, { cursor: 4, chosen: 3, spoken: LONG, open: true });
+    expect(geometry(s)).toEqual([
+      ['banner', 1, 0, 0, 576, 36],
+      ['prompt', 3, 64, 40, 512, 62],
+      ['title', 4, 64, 106, 512, 28],
+      ['said', 5, 64, 136, 512, 120],
+      ['foot', 6, 0, 260, 576, 28],
+      ['face', 2, 4, 40, 52, 52],
+    ]);
+    expect(box(s, 'prompt')).toEqual(box(spoken({}, { cursor: 4 }), 'prompt'));
+    expect([text(s, 'title'), box(s, 'title').level]).toEqual([expect.stringMatching(/^● Your answer {3,}chosen$/), 4]);
+    expect(words(s, 'said')).toBe(`“${LONG.replace(/\s+/g, ' ').trim()}”`);
+    expect(box(s, 'said')).toMatchObject({ capture: true, scroll: true, border: { width: 2, level: 4, radius: 10, pad: 3 } });
+    expect(text(s, 'foot')).toMatch(/^▲▼ scroll {3,}Tap: back to the list {3,}Hold: at the keyboard$/);
+    // As a response open is laid out, so the glasses only change its words.
+    expect(sameLayout(s, announcementScreen({ announcement: announcement(), cursor: 2, chosen: 1, open: true }, FANTASY))).toBe(true);
+    const short = spoken({}, { cursor: 4, chosen: 3, spoken: 'Use SQLite', open: true });
+    expect([text(short, 'said'), text(short, 'foot')]).toEqual(['“Use SQLite”', expect.stringMatching(/^Tap: back to the list {3,}Hold: at the keyboard$/)]);
+    expect(text(spoken(turn, { cursor: 3, chosen: 2, spoken: 'Now write the tests', open: true }), 'title')).toMatch(/^● What to do next {3,}chosen$/);
+    // None written down yet: nothing to open, so the list.
+    expect(spoken({}, { cursor: 4, open: true })).toEqual(spoken({}, { cursor: 4 }));
+  });
+
+  it('are listened for under what is asked, in a bright frame telling the seconds so far, then said to be written down, or why not, in the same boxes', () => {
+    const s = listening(7);
+    expect(geometry(s)).toEqual([
+      ['banner', 1, 0, 0, 576, 36],
+      ['prompt', 3, 64, 40, 512, 62],
+      ['hearing', 5, 64, 106, 512, 150],
+      ['foot', 6, 0, 260, 576, 28],
+      ['face', 2, 4, 40, 52, 52],
+    ]);
+    expect(box(s, 'prompt')).toEqual(box(spoken({}, { cursor: 4 }), 'prompt'));
+    expect(heard(s)).toEqual(['', '● Listening… say it now', '0:07 / 0:30']);
+    expect(box(s, 'hearing')).toMatchObject({ level: 4, border: { width: 2, level: 4, radius: 10, pad: 3 } });
+    // Centred in its frame.
+    const line = text(s, 'hearing').split('\n')[1]!;
+    const middle = width(/^ */.exec(line)![0]) + width(line.trim()) / 2;
+    expect(Math.abs(middle - roomIn(box(s, 'hearing'))[0] / 2)).toBeLessThanOrEqual(width(' '));
+    // The foot takes the ring.
+    expect([text(s, 'foot'), ring(s)]).toEqual([expect.stringMatching(/^Tap: done {3,}Hold: cancel$/), 'foot']);
+    expect(heard(listening(SPEAK_MOST_S))[2]).toBe('0:30 / 0:30');
+    // Each second changes words alone.
+    expect(sameLayout(listening(7), listening(8))).toBe(true);
+    expect(changed(listening(7), listening(8))).toEqual(['hearing']);
+    const writing = spoken({}, { cursor: 4, hearing: { stage: 'writing' } });
+    expect([heard(writing), box(writing, 'hearing').level, text(writing, 'foot')]).toEqual([['', '○ Writing it down…'], 3, 'One moment']);
+    const failed = spoken({}, { cursor: 4, hearing: { stage: 'failed', reason: 'speaking is off on the server' } });
+    expect([heard(failed), box(failed, 'hearing').level]).toEqual([['', '○ Speaking is off on the server'], 4]);
+    expect(text(failed, 'foot')).toMatch(/^Tap: try again {3,}Hold: back to the list$/);
+    for (const other of [listening(29), writing, failed]) expect(sameLayout(s, other)).toBe(true);
+    // A reason too long for a line takes two, cut there.
+    expect(heard(spoken({}, { cursor: 4, hearing: { stage: 'failed', reason: LONG } })).slice(1).map((l) => l.length > 0)).toEqual([true, true]);
+    // From the list, and back to it, a new page.
+    expect(sameLayout(spoken({}, { cursor: 4 }), s)).toBe(false);
+    // Once a turn ends, what is asked is its report.
+    expect(text(listening(0, turn), 'prompt')).toBe('◇ Report · “The site is built. All 12 tests pass.”');
+    // Never without a microphone.
+    expect(announcementScreen({ announcement: announcement({ speak: true }), cursor: 4, hearing: { stage: 'writing' } }, FANTASY)).toEqual(announcementScreen({ announcement: announcement(), cursor: 4 }, FANTASY));
+  });
+
+  it('count as a row among the four shown, so four responses and them fit, the rows following the cursor', () => {
+    const options = ['A', 'B', 'C', 'D'];
+    const at = (cursor: number) => spoken({ options, notes: options.map(() => '') }, { cursor });
+    expect(rows(at(0)).map((r) => r.content.trim())).toEqual(['○ A', '○ B', '○ C', '○ D']);
+    expect(rows(at(5)).map((r) => r.content.trim())).toEqual(['○ B', '○ C', '○ D', '▶ ☆ Say your own answer']);
+    expect(text(at(6), 'confirm')).toBe('▶ □ Confirm · choose a response first');
+    expect([at(5).texts.length, at(5).images.length]).toEqual([8, 1]);
+    expect(sameLayout(at(0), at(6))).toBe(true);
+  });
+
+  it('fit the glasses in every theme with the longest words and responses, listed, open and heard: eight boxes of words at most and a face', () => {
+    const long = LONG.slice(0, 120);
+    const heavy = '★ ● … ─ • “quoted” — '.repeat(40).slice(0, 700);
+    const hearings: Hearing[] = [{ stage: 'listening', seconds: 0 }, { stage: 'listening', seconds: SPEAK_MOST_S }, { stage: 'writing' }, { stage: 'failed', reason: heavy }, { stage: 'failed', reason: LONG }];
+    for (const t of PACKS) {
+      const overs: Parameters<typeof announcement>[0][] = [
+        { text: heavy, label: heavy.slice(0, 60), options: [long, long, long, long], notes: [long, long, long, long] },
+        { ...turn, text: LONG.repeat(5), heading: long, project: long, steward: long, office: long },
+        { options: [heavy.slice(0, 120), heavy.slice(0, 120)], notes: [heavy.slice(0, 120), heavy.slice(0, 120)] },
+      ];
+      for (const over of overs) {
+        const n = announcement(over).options.length;
+        for (const words of [null, heavy, LONG]) {
+          for (const cursor of [0, n, n + 1, n + 2]) {
+            for (const chosen of [null, 0, n]) {
+              for (const open of [false, true]) {
+                const s = spoken(over, { cursor, chosen, open, spoken: words }, t);
+                checkLimits(s);
+                expect(s.texts.length).toBeLessThanOrEqual(8);
+                expect(s.images).toHaveLength(1);
+              }
+            }
+          }
+        }
+        for (const hearing of hearings) {
+          const s = spoken(over, { cursor: n + 1, hearing }, t);
+          checkLimits(s);
+          expect([s.texts.length, s.images.length]).toEqual([4, 1]);
+        }
+      }
+    }
+  }, 60_000);
 });
 
 describe('the glasses font', () => {

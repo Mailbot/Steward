@@ -1,9 +1,9 @@
-// The ring's gestures and the app's comings and goings, read from the glasses' events, and one
-// gesture taken once.
+// The ring's gestures and the app's comings and goings, read from the glasses' events, one
+// gesture taken once, and the sound the microphone sends.
 
 import { OsEventTypeList, type EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import { describe, expect, it } from 'vitest';
-import { Debounce, actionOf } from '../src/input.ts';
+import { Debounce, actionOf, pcmOf } from '../src/input.ts';
 
 const textEvent = (eventType?: OsEventTypeList): EvenHubEvent => ({ textEvent: { containerID: 5, containerName: 'choices', eventType } as never });
 const sysEvent = (eventType?: OsEventTypeList): EvenHubEvent => ({ sysEvent: { eventType } as never });
@@ -36,6 +36,22 @@ describe('gestures', () => {
     expect(actionOf({ audioEvent: { audioPcm: new Uint8Array(2) } as never })).toBeNull();
     expect(actionOf(sysEvent(OsEventTypeList.IMU_DATA_REPORT))).toBeNull();
     expect(actionOf(sysEvent(OsEventTypeList.LONG_PRESS_RELEASE_EVENT))).toBeNull();
+  });
+});
+
+describe('what the microphone hears', () => {
+  it('comes as bytes of sound, however the app passed them on', () => {
+    const bytes = new Uint8Array([1, 2, 3, 250]);
+    expect(pcmOf({ audioEvent: { audioPcm: bytes } as never })).toBe(bytes);
+    expect(pcmOf({ audioEvent: { audioPcm: [1, 2, 3, 250] } as never })).toEqual(bytes);
+    expect(pcmOf({ audioEvent: { audioPcm: 'AQID+g==' } as never })).toEqual(bytes);
+  });
+
+  it('is nothing in an event without it, or with none in it', () => {
+    expect(pcmOf({})).toBeNull();
+    expect(pcmOf(textEvent(OsEventTypeList.CLICK_EVENT))).toBeNull();
+    expect(pcmOf({ audioEvent: { audioPcm: new Uint8Array(0) } as never })).toBeNull();
+    expect(pcmOf({ audioEvent: {} as never })).toBeNull();
   });
 });
 

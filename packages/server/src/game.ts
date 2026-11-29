@@ -8,7 +8,8 @@
 // ruler (minAnswerMs): an answer sent sooner waits until then, so no one can answer faster than
 // they could read, and the model is never asked for visitors faster than that. The game also keeps
 // your Claude Code sessions (work.ts): while one needs you, no answer is taken, and its theme's
-// realm hears from its Steward.
+// realm hears from its Steward. Given a transcriber (voice.ts), it can write your speech down, so
+// a session can be answered in your own words.
 
 import {
   Scheduler,
@@ -32,7 +33,8 @@ import type { DebugRing } from './debug.ts';
 import { decisionLine, queueDepth, type Logger } from './log.ts';
 import { loadRealm, type RealmStore } from './store.ts';
 import { brokenReason, clientPack, isGood, themeInfo, type GoodEntry, type ThemeEntry, type ThemeLibrary } from './themes.ts';
-import { Work, type HookInput, type WorkHost, type WorkSaved } from './work.ts';
+import type { Transcriber } from './voice.ts';
+import { Work, type Answer, type HookInput, type WorkHost, type WorkSaved } from './work.ts';
 
 /** How long after a page last asked anything an announcement still counts as seen. */
 export const WATCHING_MS = 120_000;
@@ -91,6 +93,10 @@ export interface GameOptions {
   holdMs?: number;
   /** How often a petitioner echoes what the open court's Steward is doing (the engine's ECHO_ODDS). */
   echo?: number;
+  /** What writes speech down (POST /api/voice). With one, a question or the end of a turn may be
+   * answered in your own words, and the end of a turn waits for you while you play; without one
+   * (the default), neither does. */
+  transcriber?: Transcriber | null;
 }
 
 export type SwitchResult = { ok: true; state: State } | { ok: false; status: 404 | 409; error: string };
@@ -175,10 +181,16 @@ export class Game {
     return this.work.hook(input, gone);
   }
 
-  /** The answer to an announcement. Null if it is not before you any more. */
-  answer(id: string, choice: number | 'defer'): Promise<State | 'gone' | 'no such option'> {
+  /** What writes speech down here; null: nothing does. */
+  transcriber(): Transcriber | null {
+    return this.opts.transcriber ?? null;
+  }
+
+  /** The answer to an announcement: an option, your own words, or 'defer'. Why not, if it is not
+   * taken. */
+  answer(id: string, given: Answer): Promise<State | 'gone' | 'no such option' | 'not in words'> {
     return this.inTurn(() => {
-      const r = this.work.answer(id, choice);
+      const r = this.work.answer(id, given);
       if (r !== 'taken') return r;
       // Whoever was before the ruler counts as just come, so a swipe meant for the announcement
       // cannot answer them too.
@@ -450,6 +462,7 @@ export class Game {
         else missed(id).done.push(title);
       },
       watching: () => this.clock.now() - this.playedAt < WATCHING_MS,
+      hears: () => !!this.opts.transcriber,
       changed: () => {
         this.followCourt();
         this.active.scheduler.setWork(this.courtWork());
