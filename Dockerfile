@@ -25,6 +25,7 @@ COPY tsconfig.base.json tsconfig.json vitest.config.ts ./
 COPY packages/ packages/
 COPY tools/ tools/
 COPY themes/ themes/
+COPY plugin/ plugin/
 RUN npm run typecheck && npm test && npm run build \
  && mkdir -p /out/data/realms /out/data/themes
 

@@ -1,4 +1,4 @@
-# Only the workspace and the themes go into the build; nothing else is sent.
+# Only the workspace, the themes and the plugin (its tests run in the build) go in; nothing else is sent.
 *
 !package.json
 !package-lock.json
@@ -8,6 +8,7 @@
 !packages/
 !tools/
 !themes/
+!plugin/
 **/node_modules
 **/dist
 **/build
