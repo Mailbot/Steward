@@ -15,6 +15,8 @@ import {
   BARS_X,
   confirmAt,
   type Hearing,
+  LEVEL_MARKS,
+  levelMarks,
   responseCount,
   SPEAK_MOST_S,
   bubbleOf,
@@ -35,6 +37,7 @@ import {
   PANEL_W,
   type Reaction,
   reactionScreen,
+  REPLY_DIVIDER,
   reportParts,
   reportScreen,
   responseWhole,
@@ -177,7 +180,7 @@ describe('the main screen', () => {
 
   it('shows the reign, the visitor and their plea', () => {
     const s = mainScreen(view(), FANTASY);
-    expect(text(s, 'head')).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ Amulet of the…');
+    expect(text(s, 'head')).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ 1 treasure');
     expect(text(s, 'who')).toBe('Baroness Aria Moonwhisper');
     expect(text(s, 'plea')).toContain('“Majesty, let the alchemists');
     expect(s.images.map((i) => i.picture)).toEqual([
@@ -189,10 +192,26 @@ describe('the main screen', () => {
     expect(text(two, 'head')).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ 2 treasures');
   });
 
+  it('ends the head with how many items are held, in the theme\'s words; short of room, they make way, never cut', () => {
+    const head = (over: Partial<State>, t: ClientPack = FANTASY) => text(mainScreen(view({ state: state(over, t) }, t), t), 'head');
+    const three = (t: ClientPack = FANTASY) => [item('ward', {}, t), item('keepsake', { name: LONG_NAME }, t), item('steady_magic', {}, t)];
+    expect(head({ items: three() })).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ 3 treasures');
+    expect(head({ items: three(STARSHIP) }, STARSHIP)).toBe('TINY BRIDGE · Captain III · Cycle 12 · Best 30 · ◆ 3 salvage');
+    expect(head({ items: [] })).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30');
+    // No item's name, however long.
+    expect(head({ items: [item('keepsake', { name: LONG_NAME })] })).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ 1 treasure');
+    // Short of room, the items make way, as they do for a tap's report.
+    expect(head({ reign: 38, day: 1234, best: 1234, items: three() })).toBe('CROOKED CROWN · Ruler XXXVIII · Day 1234 · Best 1234');
+    for (const t of PACKS) {
+      const h = head({ reign: 3999, day: 9999, best: 9999, items: three(t) }, t);
+      expect(h).not.toMatch(/◆ \d+ \S*…$/);
+      expect(width(h)).toBeLessThanOrEqual(SCREEN_W - 2 * PAD);
+    }
+  });
+
   it('shows the same screens in another theme\'s words', () => {
     const s = mainScreen(view({ state: state({ visitor: visitor({ look: 'blib' }) }, STUB) }, STUB), STUB);
-    // Its wider words cut the head at a word, to fit.
-    expect(text(s, 'head')).toBe('BLORP QUAZZ · Zib 3 · Snorb 12 · Flarn 30 · ◆ Amulet of the…');
+    expect(text(s, 'head')).toBe('BLORP QUAZZ · Zib 3 · Snorb 12 · Flarn 30 · ◆ 1 glimmet');
     expect(text(s, 'choices')).toBe('▲ Yarp · fizz, plim     ▼ Narp · wub');
     const over = mainScreen(view({ state: state({ over: true, visitor: null, day: 14, end: { meter: 'power', edge: 'full' } }, STUB) }, STUB), STUB);
     expect(text(over, 'who')).toBe('ZIBDOM\nKAPUT');
@@ -202,8 +221,7 @@ describe('the main screen', () => {
   it('shows the starship in its own words, on every screen', () => {
     const crew = visitor({ look: 'engineer', name: 'Engineer Tamsin Roe', request: 'Captain, let us show the crew what the new drives can do.' });
     const s = mainScreen(view({ state: state({ visitor: crew }, STARSHIP) }, STARSHIP), STARSHIP);
-    // Its words are wider than the fantasy's: the head is cut at a word, to fit.
-    expect(text(s, 'head')).toBe('TINY BRIDGE · Captain III · Cycle 12 · Best 30 · ◆ Amulet of the…');
+    expect(text(s, 'head')).toBe('TINY BRIDGE · Captain III · Cycle 12 · Best 30 · ◆ 1 salvage');
     expect(text(s, 'choices')).toBe('▲ Approve · credits, technology     ▼ Refuse · crew');
     expect(s.images[0]!.picture).toMatchObject({ kind: 'portrait', look: 'engineer' });
     const news = mainScreen(view({ state: state({ visitor: visitor({ kind: 'news', look: 'cadet', approve: [], refuse: [] }) }, STARSHIP) }, STARSHIP), STARSHIP);
@@ -348,7 +366,10 @@ describe('what came of an answer', () => {
       { kind: 'scene', scene: 'magic-up', variant: 15 },
       { kind: 'bars', meters: { wealth: 2, people: 6, power: 5, magic: 9 }, max: 10, last: { wealth: -1, magic: 2 } },
     ]);
-    expect(text(r, 'choices')).toBe('Tap: carry on     Hold: Stewards');
+    // The way on as news and a Steward's report say it: the theme's word as it writes it.
+    expect(text(r, 'choices')).toBe('Tap: Carry on     Hold: Stewards');
+    expect(text(r, 'choices')).toBe(choicesText(view({ state: state({ visitor: NEWS }) }), FANTASY));
+    expect(text(reactionScreen(reaction({ look: 'engineer' }, {}), STARSHIP), 'choices')).toBe('Tap: As you were     Hold: Officers');
     expect(sameLayout(main, r)).toBe(false);
   });
 
@@ -565,18 +586,39 @@ describe('the chronicle', () => {
     expect(text(at(two, { section: 'stories', page: 1 }, CRAWL), 'entry')).toBe('▲ Accepted · Party Leader 2, floor 4');
   });
 
-  it('tells a story that has ended with the theme\'s word for it, and its ending', () => {
+  it('tells a story that has ended with the theme\'s word for it, the last decision on it, and its ending once, framed bright', () => {
     const s = at(realm(), { section: 'ended', page: 0 });
     expect(text(s, 'banner')).toMatch(/^◆ THE GLASS ORCHARD +ENDED  ■■■■$/);
     expect(text(s, 'entry')).toBe('▼ Refused · Ruler I, day 9');
     expect(text(s, 'outcome')).toBe('The orchard was sold to the glaziers.');
-    expect(text(s, 'ending')).toBe('Ending: The orchard was sold to the glaziers, and the road\nreopened.');
-    expect(box(s, 'ending').level).toBe(3);
+    expect(text(s, 'ending')).toBe('■ The orchard was sold to the glaziers, and the road reopened.');
+    expect(box(s, 'ending')).toMatchObject({ level: 4, border: { width: 2, level: 4, radius: 10, pad: 3 } });
+    expect(geometry(s)).toEqual([
+      ['banner', 1, 0, 0, 576, 36],
+      ['premise', 2, 0, 40, 576, 33],
+      ['entry', 3, 0, 77, 576, 27],
+      ['outcome', 4, 25, 104, 551, 27],
+      ['ending', 5, 0, 135, 576, 37],
+      ['people', 6, 0, 228, 576, 28],
+      ['foot', 8, 0, 260, 576, 28],
+    ]);
     expect(PACKS.map((t) => text(at(realm({}, t), { section: 'ended', page: 0 }, t), 'banner').split(/ {3,}/)[1])).toEqual(['ENDED  ■■■■', 'CLOSED  ■■■■', 'ENDED  ■■■■', 'CLEARED  ■■■■', 'SETTLED  ■■■■', 'FINNO  ■■■■']);
+    // What came of the last decision says what the ending says (but for case, the spaces round it
+    // and a full stop): it is told once, in the frame, just under the decision.
+    const same = at(chronicle({ stories: [{ ...orchard, ending: 'The orchard was sold to the glaziers', entries: [{ ...orchard.entries[0]!, outcome: '  the orchard was sold to the glaziers. ' }] }] }), { section: 'ended', page: 0 });
+    expect(same.texts.map((b) => b.name)).toEqual(['banner', 'premise', 'entry', 'ending', 'people', 'foot']);
+    expect(text(same, 'ending')).toBe('■ The orchard was sold to the glaziers');
+    expect(box(same, 'ending').y).toBe(box(same, 'entry').y + LINE + 4);
+    checkLimits(same);
+    // Saying more than the ending, it stays.
+    const more = at(chronicle({ stories: [{ ...orchard, ending: 'The orchard was sold.', entries: [{ ...orchard.entries[0]!, outcome: 'The orchard was sold, at a loss.' }] }] }), { section: 'ended', page: 0 });
+    expect([text(more, 'outcome'), text(more, 'ending')]).toEqual(['The orchard was sold, at a loss.', '■ The orchard was sold.']);
     // The ending keeps its lines, and what came of the decision at least one.
-    const long = at(chronicle({ stories: [{ ...orchard, premise: LONG, people: ['Old Meg'], ending: LONG, entries: [{ ...orchard.entries[0]!, outcome: LONG }] }] }), { section: 'ended', page: 0 });
+    const long = at(chronicle({ stories: [{ ...orchard, premise: LONG, people: ['Old Meg'], ending: LONG, entries: [{ ...orchard.entries[0]!, outcome: LONG.slice(9) }] }] }), { section: 'ended', page: 0 });
     expect(['premise', 'entry', 'outcome', 'ending'].map((n) => text(long, n).split('\n').length)).toEqual([2, 1, 1, 2]);
     checkLimits(long);
+    // A story under way has no ending, and keeps what came of its last decision.
+    expect(at(realm(), { section: 'stories', page: 0 }).texts.map((b) => b.name)).toEqual(['banner', 'premise', 'entry', 'outcome', 'people', 'foot']);
   });
 
   it('lists the items held, oldest first: a row each with its icon and name, the cursor\'s brightest, the empty places dim, and beside them what the cursor\'s does', () => {
@@ -777,7 +819,8 @@ describe('the chronicle', () => {
           best: 99999,
           major,
           majors: Array.from({ length: 12 }, (_, i) => ({ title: LONG_TITLE, epithet: LONG_EPITHET, ending: i % 2 ? ('won' as const) : ('costly' as const), reign: i + 1 })),
-          stories: [story({}), story({ part: 3 }), ...Array.from({ length: 3 }, () => story({ resolved: true, part: 4, ending: LONG.slice(0, 150) }))],
+          // Ended: the first's ending says what came of its last decision; the others' say more.
+          stories: [story({}), story({ part: 3 }), ...Array.from({ length: 3 }, (_, i) => story({ resolved: true, part: 4, ending: i ? LONG.slice(9, 160) : LONG.slice(0, 150) }))],
           items: kinds.map((kind, i) => item(kind, { name: LONG_NAME, about: LONG.slice(0, 120), used: i % 2 === 0 }, t)),
           facts: Array.from({ length: 12 }, () => LONG.slice(0, 140)),
         }, t);
@@ -1078,8 +1121,8 @@ describe('your sessions on the glasses', () => {
   it('leave the main screen\'s head to the reign: what the open court\'s session is doing has a box of its own', () => {
     const head = (over: Partial<State> = {}, t: ClientPack = FANTASY) =>
       text(mainScreen(view({ state: state({ work: { sessions: [session({ activity: 'running npm test' })], court: 's1', announcement: null }, ...over }, t) }, t), t), 'head');
-    expect(head()).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ Amulet of the…');
-    expect(head({ best: 0, items: [item('ward', { name: 'Cup' })] })).toBe('CROOKED CROWN · Ruler III · Day 12 · ◆ Cup');
+    expect(head()).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ 1 treasure');
+    expect(head({ best: 0, items: [item('ward', { name: 'Cup' })] })).toBe('CROOKED CROWN · Ruler III · Day 12 · ◆ 1 treasure');
     for (const t of PACKS) expect(head({}, t)).not.toMatch(/★|Aldric|npm/);
   });
 });
@@ -1231,13 +1274,13 @@ describe('the bubble on the main screen', () => {
     expect(width(head())).toBeGreaterThan(SCREEN_W - 2 * PAD - width(' '));
     // The item goes first, then the best.
     expect(head({ items: [item('ward', { name: 'Cup' })] })).toMatch(/^CROOKED CROWN · Ruler III · Day 12 · Best 30 {3,}Tap: the report$/);
-    expect(head({ best: 0, items: [item('ward', { name: 'Cup' })] })).toMatch(/^CROOKED CROWN · Ruler III · Day 12 · ◆ Cup {3,}Tap: the report$/);
+    expect(head({ best: 0, day: 1, items: [item('ward', { name: 'Cup' })] })).toMatch(/^CROOKED CROWN · Ruler III · Day 1 · ◆ 1 treasure {3,}Tap: the report$/);
     expect(head({ best: 0, items: [] })).toMatch(/^CROOKED CROWN · Ruler III · Day 12 {3,}Tap: the report$/);
     expect(head({ reign: 38, day: 1234, best: 1234 })).toMatch(/^CROOKED CROWN · Ruler XXXVIII · Day 1234 {3,}Tap: the report$/);
     expect(head({}, STUB)).toMatch(/^BLORP QUAZZ · Zib 3 · Snorb 12 · Flarn 30 {3,}Tap: the report$/);
     for (const t of PACKS) expect(head({ reign: 3999, day: 9999, best: 9999 }, t)).toMatch(/ {3,}Tap: the report$/);
     // News carries on with a tap; a reign over brings the next ruler with one.
-    expect(head({ visitor: NEWS })).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ Amulet of the…');
+    expect(head({ visitor: NEWS })).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ 1 treasure');
     expect(head({ over: true, visitor: null })).not.toContain('Tap');
     // Said once: the choices keep to what a hold does.
     expect(text(at(finished, 10 * MIN, { visitor: null, waiting: true }), 'choices')).toBe('Hold: Stewards');
@@ -1324,12 +1367,17 @@ describe('a session\'s report on the glasses', () => {
       'The sign-up form checks email addresses.',
       '• Added 4 tests for it; all 58 pass.',
       '• Asks you: should a bad address block sign-up?',
-      'The reply',
+      '────────── The reply ──────────',
       'The sign-up form checks email addresses.',
       '',
       '• Added 4 tests for it; all 58 pass.',
       '• Asks you: should a bad address block sign-up?',
     ]);
+    // The reply's heading is a divider, its rules as wide as the scroll leaves them.
+    expect(lines[3]).toBe(REPLY_DIVIDER);
+    const [w] = roomIn(box(read(), 'report'));
+    expect(width(REPLY_DIVIDER)).toBeLessThanOrEqual(w);
+    expect(width(REPLY_DIVIDER) + 2 * width('─')).toBeGreaterThan(w);
     // More than the box shows: the glasses scroll it, and the foot says so.
     expect(lines.length * LINE).toBeGreaterThan(roomIn(box(read(), 'report'))[1]);
     expect(text(read(), 'foot')).toMatch(/^▲▼ scroll {3,}Tap: back {3,}Hold: Stewards$/);
@@ -1346,7 +1394,7 @@ describe('a session\'s report on the glasses', () => {
     const lines = text(read({ summary: '', points: [LONG.slice(0, 90)], text: '## Done\n\n**All** tests pass ✓ in `app.ts`.\n\n```ts\nconst x = 1;\n```\n\n\n\nSee [the docs](http://x.example).' }), 'report').split('\n');
     expect(lines[0]).toMatch(/^• Majesty, /);
     expect(lines[1]).toMatch(/^ {2}\S/);
-    expect(lines.slice(lines.indexOf('The reply') + 1)).toEqual(['Done', '', 'All tests pass • in app.ts.', '', 'const x = 1;', '', 'See the docs.']);
+    expect(lines.slice(lines.indexOf(REPLY_DIVIDER) + 1)).toEqual(['Done', '', 'All tests pass • in app.ts.', '', 'const x = 1;', '', 'See the docs.']);
   });
 
   it('gives a reply too long for one box in parts, each under 999 bytes, each but the last ending on the way to the next, and each after the first starting with the last line of the one before', () => {
@@ -1417,7 +1465,7 @@ describe('a Steward\'s report to court, on the main screen', () => {
     expect(text(s, 'banner')).toMatch(/^◆ THE STEWARD REPORTS {3,}notes-app$/);
     expect(s.images.map((i) => i.picture)).toEqual([{ kind: 'sprite', sprite: FACE, size: 'small' }]);
     expect([text(s, 'title'), box(s, 'title').level]).toEqual(['◇ Steward Bartholomew', 3]);
-    expect(text(s, 'said')).toBe('“Word from Steward Bartholomew: running npm test.”');
+    expect(text(s, 'said').split('\n')).toEqual(['○ Now: running the tests', '“Word from Steward Bartholomew: running npm test.”']);
     // The scroll takes the ring, so the swipes scroll it.
     expect(box(s, 'said')).toMatchObject({ capture: true, scroll: true, border: { width: 2, level: 4, radius: 10, pad: 3 } });
     expect(text(s, 'foot')).toMatch(/^Tap: Carry on {3,}Hold: Stewards$/);
@@ -1425,8 +1473,82 @@ describe('a Steward\'s report to court, on the main screen', () => {
     expect(s.art).toEqual({ hash: FANTASY.hash, art: FANTASY.art });
   });
 
-  it('says how far through its plan the Steward\'s session is, while it keeps one', () => {
-    expect(text(at({}, { plan: { done: 2, total: 7, step: 'Fix the form' } }), 'title')).toMatch(/^◇ Steward Bartholomew {3,}step 3 of 7$/);
+  /** A line with its two sides run together, the gap between them marked. */
+  const spaced = (line: string) => line.replace(/(?<=\S) {3,}(?=\S)/g, ' … ');
+  /** At work since four minutes in (it is ten now), on step 3 of 7, running npm test; before
+   * that, changing order.ts two minutes ago, reading menu.ts four, searching the code five, and
+   * thinking six. */
+  const BUSY = {
+    since: 4 * MIN,
+    activity: 'running npm test',
+    plan: { done: 2, total: 7, step: 'Fixing the order form' },
+    trail: [
+      { what: 'running npm test', at: 9.5 * MIN },
+      { what: 'changing order.ts', at: 8 * MIN },
+      { what: 'reading menu.ts', at: 6 * MIN },
+      { what: 'searching the code', at: 5 * MIN },
+      { what: 'thinking', at: 4 * MIN },
+    ],
+  };
+
+  it('says how long its session has been at work; in the scroll, how far through its plan it is, the step under way, what it is doing and what it did before, then the Steward\'s words', () => {
+    const s = at({}, BUSY);
+    expect(text(s, 'title')).toMatch(/^◇ Steward Bartholomew {3,}at work 6 min$/);
+    const lines = text(s, 'said').split('\n');
+    expect(lines.map(spaced)).toEqual([
+      '■ ■ ▶ □ □ □ □ … step 3 of 7',
+      'Fixing the order form',
+      '○ Now: running npm test',
+      'Before: changing order.ts · 2 min ago',
+      'reading menu.ts · 4 min ago',
+      'searching the code · 5 min ago',
+      '“Word from Steward Bartholomew: running npm test.”',
+    ]);
+    // The track at the left and the step at the right, across the scroll.
+    const [w, h] = roomIn(box(s, 'said'));
+    expect(width(lines[0]!)).toBeGreaterThan(w - width('  '));
+    // As much of what it did before as is in view: the Steward's words just past it, for the swipes.
+    expect(lines.indexOf('“Word from Steward Bartholomew: running npm test.”')).toBe(Math.floor(h / LINE));
+    expect(text(s, 'foot')).toMatch(/^▲▼ scroll {3,}Tap: Carry on {3,}Hold: Stewards$/);
+    // Each report on the same page as ever: only words change.
+    expect(sameLayout(at(), s)).toBe(true);
+  });
+
+  it('marks each step of the plan, done, under way and ahead; with more than the line holds, says which alone', () => {
+    const said = (plan: { done: number; total: number; step: string } | null, over: Parameters<typeof session>[0] = {}) => text(at({}, { ...BUSY, plan, ...over }), 'said').split('\n');
+    expect(spaced(said({ done: 0, total: 3, step: 'Read the code' })[0]!)).toBe('▶ □ □ … step 1 of 3');
+    // All done: the last step, every mark filled, and no step named.
+    expect(said({ done: 3, total: 3, step: '' }).slice(0, 2).map(spaced)).toEqual(['■ ■ ■ … step 3 of 3', '○ Now: running npm test']);
+    expect(said({ done: 11, total: 40, step: 'Read the code' })[0]).toBe('Step 12 of 40');
+    // A step too long for a line goes on to the next.
+    const long = said({ done: 2, total: 7, step: LONG.slice(0, 100) });
+    expect([long[1], long[2]]).toEqual([expect.stringMatching(/^Majesty, /), expect.stringMatching(/^\S/)]);
+    // No plan: what it is doing, then all it did before, and the Steward's words in view.
+    const planless = at({}, { ...BUSY, plan: null });
+    expect(text(planless, 'said').split('\n')).toEqual([
+      '○ Now: running npm test',
+      'Before: changing order.ts · 2 min ago',
+      'reading menu.ts · 4 min ago',
+      'searching the code · 5 min ago',
+      'thinking · 6 min ago',
+      '“Word from Steward Bartholomew: running npm test.”',
+    ]);
+    expect(text(planless, 'foot')).toMatch(/^Tap: Carry on {3,}Hold: Stewards$/);
+    // What it did before, cut to its line, keeps how long ago.
+    expect(said(null, { trail: [BUSY.trail[0]!, { what: LONG, at: 8 * MIN }] })[1]).toMatch(/^Before: Majesty, .*… · 2 min ago$/);
+  });
+
+  it('says its session is at work only while it is, and how long ago only with a clock to tell by', () => {
+    // Its turn over: not at work; what it is doing in plain words, and the last thing it did before.
+    const waiting = at({}, { ...BUSY, plan: null, status: 'waiting', activity: '' });
+    expect(text(waiting, 'title')).toBe('◇ Steward Bartholomew');
+    expect(text(waiting, 'said').split('\n').slice(0, 2)).toEqual(['○ Now: waiting on you', 'Before: running npm test · just now']);
+    // Asking you on the way: still at work.
+    expect(text(at({}, { ...BUSY, status: 'asking', activity: '' }), 'title')).toMatch(/ {3,}at work 6 min$/);
+    // No clock to tell by.
+    const timeless = mainScreen({ state: state({ visitor: REPORT, work: { sessions: [session({ steward: 'Bartholomew', ...BUSY, plan: null })], court: 's1', announcement: null } }), error: null }, FANTASY);
+    expect(text(timeless, 'title')).toBe('◇ Steward Bartholomew');
+    expect(text(timeless, 'said').split('\n')[1]).toBe('Before: changing order.ts');
   });
 
   it('is carried on by a tap alone: the swipes scroll its words', () => {
@@ -1455,7 +1577,8 @@ describe('a Steward\'s report to court, on the main screen', () => {
       expect(s.images.map((i) => [i.name, i.picture])).toEqual([['face', portrait]]);
       expect(text(s, 'title')).toBe('◇ Steward Bartholomew');
       expect(geometry(s)).toEqual(geometry(at()));
-      expect(text(s, 'said')).toBe(text(at(), 'said'));
+      // Their words alone, as ever.
+      expect(text(s, 'said')).toBe('“Word from Steward Bartholomew: running npm test.”');
       expect(text(s, 'foot')).toBe(text(at(), 'foot'));
     }
     // A session that sent no face: the visitor's portrait.
@@ -1464,13 +1587,15 @@ describe('a Steward\'s report to court, on the main screen', () => {
 
   it('holds words too long for the screen in full for the glasses to scroll, and says so; cuts only what is more than a box takes, marked', () => {
     const long = at({ request: LONG });
-    expect(words(long, 'said')).toBe(`“${LONG.trim()}”`);
+    expect(words(long, 'said')).toBe(`○ Now: running the tests “${LONG.trim()}”`);
     expect(lineCount(text(long, 'said'), roomIn(box(long, 'said'))[0]) * LINE).toBeGreaterThan(roomIn(box(long, 'said'))[1]);
     expect(text(long, 'foot')).toMatch(/^▲▼ scroll {3,}Tap: Carry on {3,}Hold: Stewards$/);
     const heavy = at({ request: '★ ● … ─ • “quoted” — '.repeat(120) });
     expect(new TextEncoder().encode(text(heavy, 'said')).length).toBeLessThan(999);
     expect(text(heavy, 'said').endsWith('…')).toBe(true);
-    expect(words(at({ request: 'Word from Steward Bartholomew: checking ✓ `app.ts`\n\n  ok' }), 'said')).toBe('“Word from Steward Bartholomew: checking • app.ts ok”');
+    expect(words(at({ request: 'Word from Steward Bartholomew: checking ✓ `app.ts`\n\n  ok' }), 'said')).toBe('○ Now: running the tests “Word from Steward Bartholomew: checking • app.ts ok”');
+    // What the session did, in what the glasses' fonts have.
+    expect(text(at({}, { activity: 'checking ✓ `app.ts` ► ok', trail: [{ what: 'reading ✓ notes', at: 0 }] }), 'said').split('\n').slice(0, 2)).toEqual(['○ Now: checking • app.ts ▶ ok', 'Before: reading • notes · 10 min ago']);
   });
 
   it('is a new page from a visitor and back; from one report to another, the same page with new words and face', () => {
@@ -1509,6 +1634,10 @@ describe('a Steward\'s report to court, on the main screen', () => {
         [{ request: heavy, name: heavy.slice(0, 60), steward: '' }, {}],
         [{ request: heavy }, { steward: heavy.slice(0, 40), office: heavy.slice(0, 40), project: heavy.slice(0, 60), face: [] }],
         [{ request: '', name: '' }, { steward: '', office: '', project: '' }],
+        // At work for days, on a long plan, with a long trail.
+        [{ request: LONG.repeat(3) }, { ...BUSY, since: 1, steward: long, office: long, activity: long, plan: { done: 0, total: 14, step: long }, trail: Array.from({ length: 6 }, (_, i) => ({ what: long, at: i })) }],
+        [{ request: heavy }, { ...BUSY, since: 1, activity: heavy.slice(0, 200), plan: { done: 3, total: 9, step: heavy.slice(0, 200) }, trail: Array.from({ length: 6 }, () => ({ what: heavy.slice(0, 100), at: 1 })) }],
+        [{}, { ...BUSY, status: 'waiting', activity: '', plan: { done: 99, total: 99, step: '' } }],
       ];
       for (const [v, over] of cases) {
         const s = at(v, over, { items: [item('second_wind', { name: LONG_NAME }, t)] }, t);
@@ -1861,7 +1990,8 @@ describe('your own words, on the glasses', () => {
   const heard = (s: Screen) => text(s, 'hearing').split('\n').map((l) => l.trim());
   /** The boxes whose words or brightness differ from one screen to the next. */
   const changed = (a: Screen, b: Screen) => a.texts.filter((t, i) => t.content !== b.texts[i]!.content || t.level !== b.texts[i]!.level).map((t) => t.name);
-  const listening = (seconds: number, over: Parameters<typeof announcement>[0] = {}) => spoken(over, { cursor: 4, hearing: { stage: 'listening', seconds } });
+  /** Listening for `seconds` so far, heard lately at `level`. */
+  const listening = (seconds: number, over: Parameters<typeof announcement>[0] = {}, level = 0) => spoken(over, { cursor: 4, hearing: { stage: 'listening', seconds, level } });
 
   it('are offered in a row before Confirm only when the announcement may be answered so and there is a microphone to hear them', () => {
     const s = spoken();
@@ -1946,8 +2076,8 @@ describe('your own words, on the glasses', () => {
     expect(spoken({}, { cursor: 4, open: true })).toEqual(spoken({}, { cursor: 4 }));
   });
 
-  it('are listened for under what is asked, in a bright frame telling the seconds so far, then said to be written down, or why not, in the same boxes', () => {
-    const s = listening(7);
+  it('are listened for under what is asked, in a bright frame telling how loud they are heard and the seconds so far, then said to be written down, or why not, in the same boxes', () => {
+    const s = listening(4, {}, 7 / 12);
     expect(geometry(s)).toEqual([
       ['banner', 1, 0, 0, 576, 36],
       ['prompt', 3, 64, 40, 512, 62],
@@ -1956,18 +2086,22 @@ describe('your own words, on the glasses', () => {
       ['face', 2, 4, 40, 52, 52],
     ]);
     expect(box(s, 'prompt')).toEqual(box(spoken({}, { cursor: 4 }), 'prompt'));
-    expect(heard(s)).toEqual(['', '● Listening… say it now', '0:07 / 0:30']);
+    expect(heard(s)).toEqual(['● Listening… say it now', '■ ■ ■ ■ ■ ■ ■ □ □ □ □ □', 'hearing you', '0:04 · 26 seconds left']);
     expect(box(s, 'hearing')).toMatchObject({ level: 4, border: { width: 2, level: 4, radius: 10, pad: 3 } });
-    // Centred in its frame.
-    const line = text(s, 'hearing').split('\n')[1]!;
-    const middle = width(/^ */.exec(line)![0]) + width(line.trim()) / 2;
-    expect(Math.abs(middle - roomIn(box(s, 'hearing'))[0] / 2)).toBeLessThanOrEqual(width(' '));
+    // Each line centred in its frame.
+    for (const line of text(s, 'hearing').split('\n')) {
+      const middle = width(/^ */.exec(line)![0]) + width(line.trim()) / 2;
+      expect(Math.abs(middle - roomIn(box(s, 'hearing'))[0] / 2)).toBeLessThanOrEqual(width(' '));
+    }
     // The foot takes the ring.
     expect([text(s, 'foot'), ring(s)]).toEqual([expect.stringMatching(/^Tap: done {3,}Hold: cancel$/), 'foot']);
-    expect(heard(listening(SPEAK_MOST_S))[2]).toBe('0:30 / 0:30');
-    // Each second changes words alone.
+    expect(heard(listening(SPEAK_MOST_S - 1))[3]).toBe('0:29 · 1 second left');
+    expect(heard(listening(SPEAK_MOST_S))[3]).toBe('0:30 · 0 seconds left');
+    // Each second, and each change in how loud, changes words alone.
     expect(sameLayout(listening(7), listening(8))).toBe(true);
     expect(changed(listening(7), listening(8))).toEqual(['hearing']);
+    expect(sameLayout(listening(7, {}, 0), listening(7, {}, 1))).toBe(true);
+    expect(changed(listening(7, {}, 0), listening(7, {}, 1))).toEqual(['hearing']);
     const writing = spoken({}, { cursor: 4, hearing: { stage: 'writing' } });
     expect([heard(writing), box(writing, 'hearing').level, text(writing, 'foot')]).toEqual([['', '○ Writing it down…'], 3, 'One moment']);
     const failed = spoken({}, { cursor: 4, hearing: { stage: 'failed', reason: 'speaking is off on the server' } });
@@ -1984,6 +2118,20 @@ describe('your own words, on the glasses', () => {
     expect(announcementScreen({ announcement: announcement({ speak: true }), cursor: 4, hearing: { stage: 'writing' } }, FANTASY)).toEqual(announcementScreen({ announcement: announcement(), cursor: 4 }, FANTASY));
   });
 
+  it('show how loud they are heard as twelve marks, a mark lit for each twelfth, and that it hears you only above the quiet of a room', () => {
+    const level = (at: number) => heard(listening(3, {}, at)).slice(1, 3);
+    expect(level(0)).toEqual(['□ □ □ □ □ □ □ □ □ □ □ □', 'say something']);
+    // The quiet of a room lights a few.
+    expect(level(3 / 12)).toEqual(['■ ■ ■ □ □ □ □ □ □ □ □ □', 'say something']);
+    expect(level(4 / 12)).toEqual(['■ ■ ■ ■ □ □ □ □ □ □ □ □', 'hearing you']);
+    expect(level(1)).toEqual(['■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■', 'hearing you']);
+    // Rounded to the nearest mark; nothing past the ends, or that is not a number, lights more or less.
+    expect(levelMarks(0.54)).toBe(6);
+    expect(levelMarks(0.55)).toBe(7);
+    expect([levelMarks(-1), levelMarks(2), levelMarks(Number.NaN)]).toEqual([0, LEVEL_MARKS, 0]);
+    expect(level(2)).toEqual(level(1));
+  });
+
   it('count as a row among the four shown, so four responses and them fit, the rows following the cursor', () => {
     const options = ['A', 'B', 'C', 'D'];
     const at = (cursor: number) => spoken({ options, notes: options.map(() => '') }, { cursor });
@@ -1997,7 +2145,14 @@ describe('your own words, on the glasses', () => {
   it('fit the glasses in every theme with the longest words and responses, listed, open and heard: eight boxes of words at most and a face', () => {
     const long = LONG.slice(0, 120);
     const heavy = '★ ● … ─ • “quoted” — '.repeat(40).slice(0, 700);
-    const hearings: Hearing[] = [{ stage: 'listening', seconds: 0 }, { stage: 'listening', seconds: SPEAK_MOST_S }, { stage: 'writing' }, { stage: 'failed', reason: heavy }, { stage: 'failed', reason: LONG }];
+    const hearings: Hearing[] = [
+      { stage: 'listening', seconds: 0, level: 0 },
+      { stage: 'listening', seconds: SPEAK_MOST_S, level: 1 },
+      { stage: 'listening', seconds: 99, level: Number.NaN },
+      { stage: 'writing' },
+      { stage: 'failed', reason: heavy },
+      { stage: 'failed', reason: LONG },
+    ];
     for (const t of PACKS) {
       const overs: Parameters<typeof announcement>[0][] = [
         { text: heavy, label: heavy.slice(0, 60), options: [long, long, long, long], notes: [long, long, long, long] },

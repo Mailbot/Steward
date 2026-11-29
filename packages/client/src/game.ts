@@ -31,11 +31,12 @@
 //                 else, so a swipe meant for a visitor cannot answer the session. Once it is
 //                 answered, the main screen. See answering() below.
 //   Your words    what may be answered in your own spoken words (and there is a microphone) has
-//                 a row for them before Confirm. A tap there listens; then tap: done (what was
-//                 heard is written down by the server), hold: cancel, back to the list; it stops
-//                 by itself at 30 s. Written down, the words are the response chosen, open to be
-//                 read in full; if they could not be, tap: try again, hold: back to the list. See
-//                 listen() below.
+//                 a row for them before Confirm. A tap there listens, showing how loud you are
+//                 heard and for how long (updated at most four times a second); then tap: done
+//                 (what was heard is written down by the server), hold: cancel, back to the list;
+//                 it stops by itself at 30 s. Written down, the words are the response chosen,
+//                 open to be read in full; if they could not be, tap: try again, hold: back to the
+//                 list. See listen() below.
 // While the game is in front, one request for the state is held at the server (a long-poll), so a
 // new visitor shows as soon as it is written; a state whose rev has not changed is not drawn again.
 // A state names its theme by hash, so a switch made elsewhere is noticed: the new pack is fetched
@@ -58,6 +59,7 @@ import {
   contentsRows,
   courtReport,
   hasReaction,
+  levelMarks,
   mainScreen,
   moves,
   reactionScreen,
@@ -129,10 +131,43 @@ export const BUBBLE_STEP_MS = 900;
 /** How often the time spent speaking is told. */
 export const SECOND_MS = 1000;
 
+/** The least time between two updates while you are heard (how loud, and for how long): about
+ * four a second, so the glasses are not sent words more often than that. */
+export const HEARD_MS = 250;
+
+/** How much of the latest sound the level is taken over, in ms. */
+export const LEVEL_WINDOW_MS = 300;
+
+/** The loudness the level runs over, in decibels below the loudest 16-bit PCM can carry (dBFS):
+ * from about the quiet of a room, at 0, to a raised voice close by, at 1. */
+export const QUIET_DB = -60;
+export const LOUD_DB = -10;
+
 /** The most sound sent to be written down: as long as anyone may speak. */
 export const PCM_MOST_BYTES = PCM_RATE * PCM_BYTES * SPEAK_MOST_S;
 
 const clamp = (n: number, least: number, most: number) => Math.min(Math.max(n, least), most);
+
+/** How loud the latest sound heard is, 0 (silence) to 1 (loud): the RMS of its last `ms` (signed
+ * 16-bit little-endian samples), in dBFS, from QUIET_DB at 0 to LOUD_DB at 1. Normal speech, about
+ * -35 to -20 dBFS, comes to 0.5 to 0.8: six to ten of the level line's twelve marks. */
+export function levelOf(frames: readonly Uint8Array[], ms = LEVEL_WINDOW_MS): number {
+  const want = Math.floor((PCM_RATE * ms) / 1000);
+  let [sum, n] = [0, 0];
+  // From the newest sample back.
+  for (let f = frames.length - 1; f >= 0 && n < want; f--) {
+    const frame = frames[f]!;
+    const samples = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+    for (let at = (Math.floor(frame.length / PCM_BYTES) - 1) * PCM_BYTES; at >= 0 && n < want; at -= PCM_BYTES) {
+      const v = samples.getInt16(at, true);
+      sum += v * v;
+      n++;
+    }
+  }
+  if (!n || !sum) return 0;
+  const db = 20 * Math.log10(Math.sqrt(sum / n) / 0x8000);
+  return clamp((db - QUIET_DB) / (LOUD_DB - QUIET_DB), 0, 1);
+}
 
 export class Game {
   view: View = 'main';
@@ -190,6 +225,10 @@ export class Game {
   /** Bumped each time it listens and each time it stops, so a frame, a second or words written
    * down from before are let go by. */
   private listening = 0;
+  /** While listening: when the view was last drawn, and the update on its way, if one is (held
+   * back until HEARD_MS after that). */
+  private heardAt = 0;
+  private heardDue: object | null = null;
 
   constructor(api: StewardApi, displays: readonly Display[], opts: GameOptions = {}) {
     this.api = api;
@@ -273,6 +312,8 @@ export class Game {
     if ((bubble?.said ?? '') !== this.said) [this.said, this.tick] = [bubble?.said ?? '', 0];
     const s = this.screen();
     for (const d of this.displays) d.show(s);
+    // Listening, this shows the latest: an update held back is no longer needed.
+    if (this.hearing?.stage === 'listening') [this.heardAt, this.heardDue] = [this.now(), null];
     // Words longer than the bubble move on a step at a time while they show.
     if (bubble && this.active && !this.stepping && bubbleSteps(bubble.said, bubble.room) > 0) {
       this.stepping = true;
@@ -454,12 +495,12 @@ export class Game {
     return this.render();
   }
 
-  /** Listens for your own words: the microphone on, and the seconds told as they pass, until a tap
-   * (or the most anyone may speak) sends what was heard to be written down. */
+  /** Listens for your own words: the microphone on, and how loud they are and the seconds told as
+   * they change, until a tap (or the most anyone may speak) sends what was heard to be written down. */
   private async listen(): Promise<void> {
     this.stopHearing();
     const n = ++this.listening;
-    [this.hearing, this.frames, this.heardBytes] = [{ stage: 'listening', seconds: 0 }, [], 0];
+    [this.hearing, this.frames, this.heardBytes] = [{ stage: 'listening', seconds: 0, level: 0 }, [], 0];
     this.render();
     let opened = false;
     try {
@@ -472,13 +513,18 @@ export class Game {
     this.after(SECOND_MS, () => this.second(n));
   }
 
-  /** A frame heard while listening, kept up to the most that may be sent; at that, done. */
+  /** A frame heard while listening, kept up to the most that may be sent; at that, done. How loud
+   * it is lately is told when that lights another number of marks. */
   private heardFrame(n: number, pcm: Uint8Array): void {
     if (n !== this.listening || this.hearing?.stage !== 'listening') return;
     const kept = pcm.slice(0, PCM_MOST_BYTES - this.heardBytes);
     this.frames.push(kept);
     this.heardBytes += kept.length;
-    if (this.heardBytes >= PCM_MOST_BYTES) void this.written(n);
+    if (this.heardBytes >= PCM_MOST_BYTES) return void this.written(n);
+    const level = levelOf(this.frames);
+    const moved = levelMarks(level) !== levelMarks(this.hearing.level);
+    this.hearing = { ...this.hearing, level };
+    if (moved) this.heardChanged(n);
   }
 
   /** A second more heard: told, a change of words alone; at the most anyone may speak, done. */
@@ -486,9 +532,24 @@ export class Game {
     if (n !== this.listening || this.hearing?.stage !== 'listening') return;
     const seconds = this.hearing.seconds + 1;
     if (seconds >= SPEAK_MOST_S) return void this.written(n);
-    this.hearing = { stage: 'listening', seconds };
-    this.render();
+    this.hearing = { ...this.hearing, seconds };
+    this.heardChanged(n);
     this.after(SECOND_MS, () => this.second(n));
+  }
+
+  /** What is shown while listening has changed: drawn now, unless the last drawing was less than
+   * HEARD_MS ago; then once that has passed (one update on its way at a time, showing the latest). */
+  private heardChanged(n: number): void {
+    const wait = this.heardAt + HEARD_MS - this.now();
+    if (wait <= 0) return this.render();
+    if (this.heardDue) return;
+    const due = {};
+    this.heardDue = due;
+    this.after(wait, () => {
+      if (this.heardDue !== due) return;
+      this.heardDue = null;
+      if (n === this.listening && this.hearing?.stage === 'listening') this.render();
+    });
   }
 
   /** Done listening: the microphone off, and what was heard written down by the server. Written
@@ -531,7 +592,7 @@ export class Game {
     if (!this.hearing) return;
     if (this.hearing.stage === 'listening') this.mic.stop();
     this.listening++;
-    [this.hearing, this.frames, this.heardBytes] = [null, [], 0];
+    [this.hearing, this.frames, this.heardBytes, this.heardDue] = [null, [], 0, null];
   }
 
   /** The ring on the sessions page: a swipe moves the cursor, a tap opens the row it is on (a

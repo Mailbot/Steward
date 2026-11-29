@@ -176,7 +176,7 @@ describe('the glasses', () => {
     await d.idle();
     d.show(main(state({ day: 13 })));
     await d.idle();
-    expect(b.upgrades).toEqual([{ name: 'head', content: 'CROOKED CROWN · Ruler III · Day 13 · Best 30 · ◆ Amulet of the…' }]);
+    expect(b.upgrades).toEqual([{ name: 'head', content: 'CROOKED CROWN · Ruler III · Day 13 · Best 30 · ◆ 1 treasure' }]);
     d.show(reactionScreen({ visitor: visitor(), state: state() }, FANTASY));
     await d.idle();
     expect(b.pages).toHaveLength(2);
@@ -193,7 +193,7 @@ describe('the glasses', () => {
     b.release();
     await d.idle();
     expect(b.pages).toHaveLength(1);
-    expect(b.upgrades.map((u) => u.content)).toEqual(['CROOKED CROWN · Ruler III · Day 14 · Best 30 · ◆ Amulet of the…']);
+    expect(b.upgrades.map((u) => u.content)).toEqual(['CROOKED CROWN · Ruler III · Day 14 · Best 30 · ◆ 1 treasure']);
   });
 
   it('are told each picture\'s bytes and send time, the last ten kept', async () => {

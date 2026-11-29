@@ -11,9 +11,9 @@
 import type { AnnouncementView, Chronicle, ClientPack, DebugEntries, Difficulty, ReportView, State, StoryView, ThemeList, WorkView } from '@steward/engine';
 import { describe, expect, it } from 'vitest';
 import { Paused, type StewardApi } from '../src/api.ts';
-import { BUBBLE_STEP_MS, Game, PCM_MOST_BYTES, SECOND_MS, SETTLE_MS, type Display, type GameOptions } from '../src/game.ts';
-import { NO_MICROPHONE, type Microphone } from '../src/microphone.ts';
-import { CONTENTS, SPEAK_MOST_S, reportParts, sameLayout, type Screen } from '../src/screens.ts';
+import { BUBBLE_STEP_MS, Game, HEARD_MS, LEVEL_WINDOW_MS, PCM_MOST_BYTES, SECOND_MS, SETTLE_MS, levelOf, type Display, type GameOptions } from '../src/game.ts';
+import { NO_MICROPHONE, PCM_BYTES, PCM_RATE, type Microphone } from '../src/microphone.ts';
+import { CONTENTS, SPEAK_MOST_S, levelMarks, reportParts, sameLayout, type Screen } from '../src/screens.ts';
 import { FANTASY, STUB, announcement, chronicle, flush, item, last, report, session, state, visitor } from './helpers.ts';
 
 /** A server: plain calls answer at once (with the next of `states`, or the state as it is); a held
@@ -156,6 +156,16 @@ class FakeDisplay implements Display {
   }
 }
 
+/** `ms` of sound `dbfs` loud, as the microphone sends it (16-bit little-endian): a square wave, so
+ * its RMS is its height. */
+function tone(dbfs: number, ms = 100): Uint8Array {
+  const n = (PCM_RATE * ms) / 1000;
+  const height = Math.min(0x7fff, Math.round(0x8000 * 10 ** (dbfs / 20)));
+  const pcm = new DataView(new ArrayBuffer(n * PCM_BYTES));
+  for (let i = 0; i < n; i++) pcm.setInt16(i * PCM_BYTES, i % 2 ? -height : height, true);
+  return new Uint8Array(pcm.buffer);
+}
+
 /** A microphone that hears what it is told to, while it is on. */
 class FakeMicrophone implements Microphone {
   available = true;
@@ -180,6 +190,10 @@ class FakeMicrophone implements Microphone {
   /** Hears `frames` tenths of a second while it is on, each filled with its own number from `from`. */
   hear(frames = 1, from = 1): void {
     for (let i = 0; i < frames && this.on; i++) this.given?.(new Uint8Array(3200).fill((from + i) % 256));
+  }
+  /** Hears `frames` tenths of a second `dbfs` loud while it is on. */
+  hearAt(dbfs: number, frames = 1): void {
+    for (let i = 0; i < frames && this.on; i++) this.given?.(tone(dbfs));
   }
   /** A frame that comes after all, once it has been turned off. */
   late(): void {
@@ -512,7 +526,7 @@ describe('your sessions', () => {
     expect(api.calls).toContain('court:s1');
     expect(game.view).toBe('main');
     expect(bubble(display)).toEqual(['★ Aldric · 4 min', '○ running the tests']);
-    expect(display.text('head')).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ Amulet of the…');
+    expect(display.text('head')).toBe('CROOKED CROWN · Ruler III · Day 12 · Best 30 · ◆ 1 treasure');
     // What it is doing, as it changes, and for how long by the game's clock.
     const before = display.last;
     await flush();
@@ -952,9 +966,10 @@ describe('answering in your own words', () => {
     await g.game.start();
     g.settle();
     await g.game.act('tap');
-    /** The seconds' timers ring, `n` times over. */
+    /** A second passes, and the seconds' timers ring, `n` times over. */
     const seconds = (n = 1) => {
       for (let i = 0; i < n; i++) {
+        g.clock.now += SECOND_MS;
         const due = g.timers.filter((t) => t.ms === SECOND_MS);
         g.timers.splice(0, g.timers.length, ...g.timers.filter((t) => t.ms !== SECOND_MS));
         for (const t of due) t.f();
@@ -1009,14 +1024,15 @@ describe('answering in your own words', () => {
     const { api, display, game, mic, seconds, toWords } = await onList();
     api.holdVoice = true;
     await toWords();
-    expect([mic.on, game.hearing]).toEqual([true, { stage: 'listening', seconds: 0 }]);
-    expect(heard(display)).toEqual(['● Listening… say it now', '0:00 / 0:30']);
+    expect([mic.on, game.hearing]).toEqual([true, { stage: 'listening', seconds: 0, level: 0 }]);
+    expect(heard(display)).toEqual(['● Listening… say it now', '□ □ □ □ □ □ □ □ □ □ □ □', 'say something', '0:00 · 30 seconds left']);
     expect(display.text('foot')).toMatch(/^Tap: done {3,}Hold: cancel$/);
     expect(display.text('prompt')).toMatch(/^◇ Prompt · Cache · “Which database/);
     mic.hear(4, 1);
     const before = display.last;
     seconds();
-    expect(heard(display)).toEqual(['● Listening… say it now', '0:01 / 0:30']);
+    // How loud the last of it was heard, with the second.
+    expect(heard(display)).toEqual(['● Listening… say it now', '■ ■ ■ ■ ■ ■ ■ □ □ □ □ □', 'hearing you', '0:01 · 29 seconds left']);
     expect(sameLayout(before, display.last)).toBe(true);
     // A swipe while listening does nothing.
     const drawn = display.screens.length;
@@ -1083,7 +1099,7 @@ describe('answering in your own words', () => {
     await toWords();
     mic.hear(5);
     seconds(SPEAK_MOST_S - 1);
-    expect([mic.on, heard(display)[1]]).toEqual([true, '0:29 / 0:30']);
+    expect([mic.on, heard(display)[3]]).toEqual([true, '0:29 · 1 second left']);
     expect(answers(api)).toEqual([]);
     seconds();
     expect(mic.on).toBe(false);
@@ -1096,6 +1112,91 @@ describe('answering in your own words', () => {
     await flush();
     expect([full.mic.on, full.api.voiced[0]!.length]).toEqual([false, PCM_MOST_BYTES]);
     expect(full.game.spoken).toBe('Use SQLite');
+  });
+
+  it('show how loud you are heard as the frames come, by words alone, held back to a quarter of a second after the last update', async () => {
+    const { clock, display, game, mic, timers, toWords } = await onList();
+    await toWords();
+    const before = display.screens.length;
+    /** The update held back, if one is, taken from the timers to be rung. */
+    const held = () => {
+      const due = timers.filter((t) => t.ms > 0 && t.ms <= HEARD_MS);
+      timers.splice(0, timers.length, ...timers.filter((t) => !due.includes(t)));
+      return due;
+    };
+    // The quiet of a room lights nothing: nothing new to show, nothing sent.
+    mic.hearAt(-90, 5);
+    expect([display.screens.length, game.hearing]).toEqual([before, { stage: 'listening', seconds: 0, level: 0 }]);
+    // A voice, a while after the last update: shown at once (the last 300 ms of it: two quiet
+    // tenths and a loud one), a change of words alone.
+    clock.now += HEARD_MS;
+    mic.hearAt(-20);
+    expect(display.screens.length).toBe(before + 1);
+    expect(heard(display).slice(1, 3)).toEqual(['■ ■ ■ ■ ■ ■ ■ ■ □ □ □ □', 'hearing you']);
+    expect(sameLayout(display.screens[before - 1]!, display.last)).toBe(true);
+    // Louder straight after: held back until a quarter of a second after that, then shown as it is
+    // by then, once.
+    mic.hearAt(-20, 2);
+    const louder = held();
+    expect([display.screens.length, louder.map((t) => t.ms)]).toEqual([before + 1, [HEARD_MS]]);
+    louder[0]!.f();
+    expect(display.screens.length).toBe(before + 2);
+    expect(heard(display)[1]).toBe('■ ■ ■ ■ ■ ■ ■ ■ ■ ■ □ □');
+    // As loud as it was: nothing new to show.
+    mic.hearAt(-20, 3);
+    expect([display.screens.length, held()]).toEqual([before + 2, []]);
+    // Quiet again, a tenth of a second on: held back for what is left of the quarter.
+    clock.now += 100;
+    mic.hearAt(-90, 3);
+    const quieter = held();
+    expect([display.screens.length, quieter.map((t) => t.ms)]).toEqual([before + 2, [HEARD_MS - 100]]);
+    quieter[0]!.f();
+    expect(heard(display).slice(1, 3)).toEqual(['□ □ □ □ □ □ □ □ □ □ □ □', 'say something']);
+    // One held back that is overtaken (the next second drawn first) is let go.
+    clock.now += 100;
+    mic.hearAt(-20);
+    const [overtaken] = held();
+    clock.now += SECOND_MS;
+    timers.filter((t) => t.ms === SECOND_MS).forEach((t) => t.f());
+    const drawn = display.screens.length;
+    expect(heard(display).slice(1)).toEqual(['■ ■ ■ ■ ■ ■ ■ ■ □ □ □ □', 'hearing you', '0:01 · 29 seconds left']);
+    overtaken!.f();
+    expect(display.screens).toHaveLength(drawn);
+  });
+
+  it('send the glasses at most four updates a second, however the sound comes and goes', async () => {
+    const g = await onList();
+    await g.toWords();
+    // The game's time runs on a twentieth of a second at a time, each timer ringing when it falls due.
+    const due: { at: number; f: () => void }[] = [];
+    const take = () => due.push(...g.timers.splice(0).map((t) => ({ at: g.clock.now + t.ms, f: t.f })));
+    const shown: number[] = [];
+    let count = g.display.screens.length;
+    const note = () => {
+      for (; count < g.display.screens.length; count++) shown.push(g.clock.now);
+    };
+    const tick = (ms: number) => {
+      take();
+      g.clock.now += ms;
+      for (due.sort((a, b) => a.at - b.at); due[0] && due[0].at <= g.clock.now; due.sort((a, b) => a.at - b.at)) {
+        due.shift()!.f();
+        note();
+        take();
+      }
+    };
+    // Three seconds of a voice that comes and goes every frame, a frame every twentieth of a second.
+    for (let i = 0; i < 60; i++) {
+      g.mic.hearAt(i % 2 ? -20 : -70);
+      note();
+      tick(50);
+    }
+    tick(HEARD_MS);
+    // It kept up, but never sent two updates within a quarter of a second.
+    expect(shown.length).toBeGreaterThanOrEqual(10);
+    expect(shown.length).toBeLessThanOrEqual(3 * (SECOND_MS / HEARD_MS) + 1);
+    shown.slice(1).forEach((at, i) => expect(at - shown[i]!, `update ${i + 2}`).toBeGreaterThanOrEqual(HEARD_MS));
+    // Showing the latest of it (two loud tenths of the last three), and every second.
+    expect(heard(g.display).slice(1)).toEqual(['■ ■ ■ ■ ■ ■ ■ ■ ■ □ □ □', 'hearing you', '0:03 · 27 seconds left']);
   });
 
   it('cancel on a hold: the microphone off, nothing sent, back to the list on their row, and nothing heard later counts', async () => {
@@ -1251,6 +1352,45 @@ describe('answering in your own words', () => {
     await away.toWords();
     await away.game.act('back');
     expect([away.mic.on, away.game.hearing]).toEqual([false, null]);
+  });
+});
+
+describe('how loud your words are heard', () => {
+  const silence = (ms = 100) => new Uint8Array((PCM_RATE * PCM_BYTES * ms) / 1000);
+
+  it('is the RMS of the last 300 ms, in decibels from the loudest PCM carries: -60 dBFS is nothing, -10 dBFS is all', () => {
+    expect(LEVEL_WINDOW_MS).toBe(300);
+    expect([levelOf([]), levelOf([silence(), silence()]), levelOf([tone(-80)])]).toEqual([0, 0, 0]);
+    expect(levelOf([tone(-60)])).toBeCloseTo(0, 2);
+    expect(levelOf([tone(-35)])).toBeCloseTo(0.5, 2);
+    expect(levelOf([tone(-10)])).toBeCloseTo(1, 2);
+    expect(levelOf([tone(0)])).toBe(1);
+    // Signed samples: the troughs count as the peaks do.
+    const troughs = new DataView(new ArrayBuffer(3200));
+    for (let i = 0; i < 1600; i++) troughs.setInt16(2 * i, -3277, true);
+    expect(levelOf([new Uint8Array(troughs.buffer)])).toBeCloseTo(levelOf([tone(-20)]), 3);
+  });
+
+  it('lights six to ten of the twelve marks for normal speech, about -35 to -20 dBFS', () => {
+    expect([-35, -30, -25, -20].map((db) => levelMarks(levelOf([tone(db, 300)])))).toEqual([6, 7, 8, 10]);
+    // The quiet of a room (-50 dBFS and below) lights no more than two.
+    expect([-70, -60, -50].map((db) => levelMarks(levelOf([tone(db, 300)])))).toEqual([0, 0, 2]);
+  });
+
+  it('takes only the last 300 ms, across frames and from a frame within a larger buffer', () => {
+    // Loud before them: nothing.
+    expect(levelOf([tone(-20), silence(), silence(), silence()])).toBe(0);
+    // Loud for a third of them: a third of the power, about 4.8 dB less.
+    expect(levelOf([silence(), silence(), silence(), tone(-20)])).toBeCloseTo(levelOf([tone(-20 - 10 * Math.log10(3))]), 2);
+    expect(levelOf([tone(-20, 50), tone(-20, 50), silence(300)])).toBe(0);
+    // Less heard than that so far: what there is.
+    expect(levelOf([tone(-30, 50)])).toBeCloseTo(levelOf([tone(-30, 300)]), 3);
+    // A frame that is part of a larger buffer is read where it lies.
+    const both = new Uint8Array(6400);
+    both.set(silence(), 0);
+    both.set(tone(-20), 3200);
+    expect(levelOf([both.subarray(3200)])).toBeCloseTo(levelOf([tone(-20)]), 6);
+    expect(levelOf([both.subarray(0, 3200)])).toBe(0);
   });
 });
 

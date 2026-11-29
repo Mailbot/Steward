@@ -1,11 +1,13 @@
 // The glasses' screen drawn on the phone (or in a browser): the same boxes, green on black, each as
 // bright as on the glasses and with its border, in a font near enough to the glasses' own to see
-// what they show.
+// what they show. Lines break, and each word is placed, by the glasses' own measurements: words
+// spaced out to the right (a banner's project, a foot's hints) land where they do on the glasses,
+// whatever font the browser has, and a word wider in that font is drawn narrower to fit its place.
 
 import { pictureBitmap, rgba, type Rgb } from './draw.ts';
 import type { Display } from './game.ts';
 import { insetOf, SCREEN_H, SCREEN_W, type Level, type Screen } from './screens.ts';
-import { LINE, linesIn } from './text.ts';
+import { LINE, linesIn, width } from './text.ts';
 
 export const GREEN: Rgb = [0x58, 0xf0, 0x8a];
 
@@ -49,23 +51,31 @@ export class PreviewDisplay implements Display {
       const inset = insetOf(t);
       const top = t.border ? inset : 0;
       ctx.fillStyle = green(t.level);
-      wrap(ctx, t.content, t.w - 2 * inset).slice(0, linesIn(t.h - 2 * top)).forEach((line, i) => ctx.fillText(line, t.x + inset, t.y + top + 3 + i * LINE));
+      previewLines(t.content, t.w - 2 * inset)
+        .slice(0, linesIn(t.h - 2 * top))
+        .forEach((line, i) => {
+          for (const p of placed(line)) ctx.fillText(p.word, t.x + inset + p.x, t.y + top + 3 + i * LINE, p.w);
+        });
     }
   }
 }
 
-/** Each line as the glasses would break it in this font, the spaces it starts with kept (they set
- * it in, or centre it). */
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+/** Each line as the glasses break it, the spaces it starts with kept (they set it in, or centre it). */
+export function previewLines(text: string, maxWidth: number): string[] {
   return text.split('\n').flatMap((para) => {
     const lead = /^ */.exec(para)![0];
     const lines = [lead];
     for (const word of para.slice(lead.length).split(' ')) {
       const last = lines[lines.length - 1]!;
       const next = last.trim() ? `${last} ${word}` : `${last}${word}`;
-      if (last.trim() && ctx.measureText(next).width > maxWidth) lines.push(word);
+      if (last.trim() && width(next) > maxWidth) lines.push(word);
       else lines[lines.length - 1] = next;
     }
     return lines;
   });
+}
+
+/** The words of a line, each where the glasses put it and as wide as it is there. */
+export function placed(line: string): { word: string; x: number; w: number }[] {
+  return Array.from(line.matchAll(/\S+/g), (m) => ({ word: m[0], x: width(line.slice(0, m.index)), w: width(m[0]) }));
 }

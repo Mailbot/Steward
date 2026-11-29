@@ -61,7 +61,7 @@ const theme = (id: string): Theme => THEMES.find((t) => t.id === id)!;
 
 /** Plain English that carries no setting. */
 const COMMON = new Set(
-  'the and for you not one who its are was has had all any out off new old own way few but can did get got him his her how may now our she too two use yes yet why let put see set say ago your with that this from have they them their there were been into over more some than then also each only very just like much many such here where which while would could should about after before every never other these those under what when will make made does done well something keeps four trade far sent long ask asked comes holds must name names keep went told win wins someone found first last leaves says below toward cost exactly problem start step called worth voice none already end order heart finish thing whose past touch because else most working asking waiting closed option asks choose answer answers tap hold open carry moved files changed read held takes ready work again always reach nothing leave used room rare pages once chosen down try heard listening'.split(' '),
+  'the and for you not one who its are was has had all any out off new old own way few but can did get got him his her how may now our she too two use yes yet why let put see set say ago your with that this from have they them their there were been into over more some than then also each only very just like much many such here where which while would could should about after before every never other these those under what when will make made does done well something keeps four trade far sent long ask asked comes holds must name names keep went told win wins someone found first last leaves says below toward cost exactly problem start step called worth voice none already end order heart finish thing whose past touch because else most working asking waiting closed option asks choose answer answers tap hold open carry moved files changed read held takes ready work again always reach nothing leave used room rare pages once chosen down try heard listening left hearing'.split(' '),
 );
 
 /** Words for the game itself, which the engine's prompts and the screens use under every theme:
@@ -188,7 +188,7 @@ function prompts(t: Theme): [string, string][] {
  * listened for, written down or not, then chosen, open and on Confirm; under `t`, with plain test
  * words for the work. */
 function workScreens(t: Theme, pack: ClientPack): [string, Screen][] {
-  const session: SessionView = { id: 's1', project: 'spoons', title: 'Polish the spoons', theme: t.id, realm: t.name, office: t.lexicon.work.steward, face: ['#.', '.#'], status: 'working' as const, activity: 'polishing', steward: t.stewards[0]!, retired: false, at: 1, since: 1, plan: null, trail: [{ what: 'polishing', at: 1 }], report: null };
+  const session: SessionView = { id: 's1', project: 'spoons', title: 'Polish the spoons', theme: t.id, realm: t.name, office: t.lexicon.work.steward, face: ['#.', '.#'], status: 'working' as const, activity: 'polishing', steward: t.stewards[0]!, retired: false, at: 1, since: 1, plan: null, trail: [{ what: 'polishing', at: 1 }, { what: 'polishing the spoons', at: 1 }], report: null };
   const work = { sessions: [session, { ...session, id: 's2', retired: true, status: 'ended' as const }], court: 's1', announcement: null };
   const realm = busyRealm(t);
   realm.reign.current = visitor({ id: 'vW', look: t.looks[0]! });
@@ -204,7 +204,7 @@ function workScreens(t: Theme, pack: ClientPack): [string, Screen][] {
   const speaking = (kind: 'question' | 'turn') => ({ ...ask(kind, kind === 'turn' ? [w.carry, w.done] : ['Option one', 'Option two']), speak: true });
   const yours = (kind: 'question' | 'turn', over: Omit<Parameters<typeof announcementScreen>[0], 'announcement'>) => announcementScreen({ announcement: speaking(kind), mic: true, ...over }, pack);
   const spoken = 'Polish the bent spoon first';
-  const hearings: Hearing[] = [{ stage: 'listening', seconds: 7 }, { stage: 'writing' }, { stage: 'failed', reason: 'nothing was heard' }];
+  const hearings: Hearing[] = [{ stage: 'listening', seconds: 7, level: 0 }, { stage: 'listening', seconds: 8, level: 0.6 }, { stage: 'writing' }, { stage: 'failed', reason: 'nothing was heard' }];
   // A Steward's report to court, as the server brings it: from the session it names, or from one
   // not known (kept from before) or gone.
   const reported = (from: string, over: Partial<SessionView> = {}): State => {
@@ -242,7 +242,7 @@ function workScreens(t: Theme, pack: ClientPack): [string, Screen][] {
     ['nothing to choose from', announcementScreen({ announcement: ask('question', []), cursor: 0 }, pack)],
     ...(['question', 'turn'] as const).flatMap((kind): [string, Screen][] => [
       [`a ${kind} to answer in your own words, the cursor on their row`, yours(kind, { cursor: 3 })],
-      ...hearings.map((hearing): [string, Screen] => [`a ${kind}, your own words ${hearing.stage}`, yours(kind, { cursor: 3, hearing })]),
+      ...hearings.map((hearing, i): [string, Screen] => [`a ${kind}, your own words ${hearing.stage} (${i})`, yours(kind, { cursor: 3, hearing })]),
       [`a ${kind}, your own words chosen and open`, yours(kind, { cursor: 3, chosen: 2, open: true, spoken })],
       [`a ${kind}, your own words chosen, on their row`, yours(kind, { cursor: 3, chosen: 2, spoken })],
       [`a ${kind}, your own words chosen, on Confirm`, yours(kind, { cursor: 4, chosen: 2, spoken })],

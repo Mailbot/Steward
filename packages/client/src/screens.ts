@@ -4,7 +4,7 @@
 // theme's lexicon; the layouts are the same in every theme.
 //
 //   +----------------------------------------------------------------+
-//   | title · ruler III · day 12 · best 30 · ◆ item                  | head
+//   | title · ruler III · day 12 · best 30 · ◆ 3 items               | head
 //   | +--------+ [] ########.. +1 | story tag                         | portrait, meters | who
 //   | |portrait| [] ######....   | the visitor's name                |
 //   | +--------+ [] ###.......   |                                   |
@@ -71,14 +71,17 @@
 //
 // With a microphone, what may be answered in your own spoken words (a question, or what to do
 // next once a turn ends) has one more row before Confirm: "☆ Say your own answer". A tap there
-// listens, and what is asked stays above a bright frame that says so and for how long:
+// listens, and what is asked stays above a bright frame that says so, how loud you are heard lately
+// (a mark lit for each twelfth), whether that is you or only the quiet, and for how long:
 //
 //   | +----+ ( ◇ Prompt · label · “the session's words, cut        ) | what is asked
 //   | |face| (   to two lines …”                                   ) |
 //   | +----+ +-----------------------------------------------------+ |
 //   |        |               ● Listening… say it now               | | the frame, bright: then
-//   |        |                     0:07 / 0:30                     | |   that they are written
-//   |        +-----------------------------------------------------+ |   down, or why not
+//   |        |                ■ ■ ■ ■ ■ ■ ■ □ □ □ □ □               | |   that they are written
+//   |        |                     hearing you                     | |   down, or why not
+//   |        |                0:04 · 26 seconds left               | |
+//   |        +-----------------------------------------------------+ |
 //   | Tap: done                                       Hold: cancel | foot (takes the ring)
 //
 // Once written down, your words are the response chosen, opened as a response is, and their row
@@ -86,8 +89,9 @@
 //
 // A Steward's report to court comes as news, and is read as what a session asks is, the court's
 // interface cleared away (no head, meters or bubble): the banner, the Steward's face, their name
-// (and how far through its plan their session is), their words in the scroll, and the foot. The
-// swipes scroll it, and a tap carries it on.
+// (and how long their session has been at work), the scroll, and the foot. The scroll says how far
+// through its plan the session is (a mark a step), the step under way, what it is doing now and
+// what it did before, then the Steward's own words. The swipes scroll it, and a tap carries it on.
 //
 // The chronicle has the same banner and foot. It opens on its contents, a row for each part of it
 // with where that stands at the right, the cursor's marked and brightest:
@@ -105,7 +109,8 @@
 // A row opens its section. The major story: the realm's emblem beside its premise and a track of
 // its chapters (each won, by whom; the one under way, brightest; those ahead and the finale, dim),
 // then a page of those completed. A story: its premise framed, the latest decision on it and what
-// came of it, its ending, and who is in it. The items: a row for each place, an icon and a name
+// came of it, its ending framed bright (told once: what came of the last decision, if the same, is
+// left to it), and who is in it. The items: a row for each place, an icon and a name
 // (the cursor's brightest), and beside them, framed, what the cursor's does and where it stands;
 // one in full has its icon large at the left, and what it does and its story in a scroll. What is
 // remembered, and the major stories completed, are a scroll the glasses move themselves.
@@ -304,6 +309,14 @@ export function duration(ms: number): string {
 /** How long ago, in plain words: "just now", "4 min ago". */
 export const ago = (ms: number): string => (ms < MINUTE ? 'just now' : `${duration(ms)} ago`);
 
+/** How long a session has been at its piece of work, while it is at it (working, or asking you on
+ * the way) and there is a clock to tell by; else null. Its turn over, the time since is not time at
+ * work. */
+function atWork(s: SessionView, now: number | undefined): string | null {
+  const busy = s.status === 'working' || s.status === 'asking';
+  return busy && s.since && now !== undefined ? duration(now - s.since) : null;
+}
+
 /** The step of its plan a session is on (the last, once all are done). */
 export const planStep = (p: PlanView): number => Math.min(p.done + 1, p.total);
 
@@ -345,18 +358,18 @@ function spread(parts: readonly string[], room: number): string {
 /** Said at the head's right while a tap opens the court's report. */
 export const TAP_REPORT = 'Tap: the report';
 
-/** The reign, and with `report`, that a tap opens the court's report (at the right, the items and
- * then the best making way for it). */
+/** The reign, the best and how many items are held; with `report`, that a tap opens the court's
+ * report, at the right. Short of room, the items make way first, then the best. */
 function head(s: State | null, t: ClientPack, report = false): string {
   const lex = t.lexicon;
   if (!s) return lex.title;
   const reign = [lex.title, `${lex.ruler} ${numeral(s.reign, lex.rulers_numeral)}`, `${lex.day} ${s.day}`];
   const best = s.best > 0 ? [`${lex.best} ${s.best}`] : [];
-  const items = s.items.length ? [`◆ ${s.items.length === 1 ? s.items[0]!.name : `${s.items.length} ${lex.item.many}`}`] : [];
-  if (!report) return [...reign, ...best, ...items].join(' · ');
-  const room = ROOM - width(TAP_REPORT) - 3 * width(' ');
-  const left = [[...reign, ...best, ...items], [...reign, ...best], reign].map((parts) => parts.join(' · ')).find((h) => width(h) <= room);
-  return spread([left ?? fitLine(reign.join(' · '), room), TAP_REPORT], ROOM);
+  const n = s.items.length;
+  const items = n ? [`◆ ${n} ${n === 1 ? lex.item.one : lex.item.many}`] : [];
+  const room = report ? ROOM - width(TAP_REPORT) - 3 * width(' ') : ROOM;
+  const left = [[...reign, ...best, ...items], [...reign, ...best], reign].map((parts) => parts.join(' · ')).find((h) => width(h) <= room) ?? fitLine(reign.join(' · '), room);
+  return report ? spread([left, TAP_REPORT], ROOM) : left;
 }
 
 type BarsPicture = Extract<Picture, { kind: 'bars' }>;
@@ -523,8 +536,7 @@ export function bubbleOf(v: MainView, t: ClientPack | null): Bubble | null {
     const n = named('■ ', ' is done');
     return { named: n, said: drawable([r.summary, ...r.points].filter(Boolean).join(' · ') || doneLine(r)), room: room(n), done: true };
   }
-  const busy = s.status === 'working' || s.status === 'asking';
-  const so = s.plan?.total ? `${planStep(s.plan)} of ${s.plan.total}` : busy && s.since && v.now !== undefined ? duration(v.now - s.since) : '';
+  const so = s.plan?.total ? `${planStep(s.plan)} of ${s.plan.total}` : (atWork(s, v.now) ?? '');
   const n = named(`${AT_WORK} `, so ? ` · ${so}` : '');
   const step = s.status === 'working' && s.plan?.step ? ` · ${s.plan.step}` : '';
   return { named: n, said: drawable(`${doingMark(s)}${sessionDoing(s)}${step}`), room: room(n), done: false };
@@ -679,7 +691,8 @@ export function reactionScreen(r: Reaction, t: ClientPack): Screen {
     texts: [
       { id: 1, name: 'head', x: 0, y: 0, w: SCREEN_W, h: HEAD_H, content: fitLine(head(s, t, false), ROOM) },
       { id: 4, name: 'outcome', x: 0, y: PLEA_Y, w: SCREEN_W, h: PLEA_H, content: text },
-      { id: 5, name: 'choices', x: 0, y: CHOICES_Y, w: SCREEN_W, h: CHOICES_H, content: fitLine(`${fill(lex.tap, { move: lowerFirst(lex.carry) })}     ${lex.hold}`, ROOM), capture: true },
+      // The way on in the theme's words as it writes them, as news and a Steward's report say it.
+      { id: 5, name: 'choices', x: 0, y: CHOICES_Y, w: SCREEN_W, h: CHOICES_H, content: fitLine(`${fill(lex.tap, { move: lex.carry })}     ${lex.hold}`, ROOM), capture: true },
     ],
     images: [
       // A scene with several lines shows one by the day, so the same answer looks the same each time.
@@ -846,12 +859,21 @@ export interface Asked {
   hearing?: Hearing | null;
 }
 
-/** Your own words, spoken: heard for so many seconds so far, being written down, or not written
- * down, and why. */
-export type Hearing = { stage: 'listening'; seconds: number } | { stage: 'writing' } | { stage: 'failed'; reason: string };
+/** Your own words, spoken: heard for so many seconds so far, and how loud lately (0, silence, to
+ * 1); being written down; or not written down, and why. */
+export type Hearing = { stage: 'listening'; seconds: number; level: number } | { stage: 'writing' } | { stage: 'failed'; reason: string };
 
 /** The longest you may speak, in seconds: the microphone stops by itself then. */
 export const SPEAK_MOST_S = 30;
+
+/** The marks on the line that shows how loud you are heard. */
+export const LEVEL_MARKS = 12;
+
+/** Marks lit by no more than the quiet of a room: with more, you are heard. */
+const QUIET_MARKS = 3;
+
+/** How many of the level line's marks a level lights (0 to 1, in twelfths, rounded). */
+export const levelMarks = (level: number): number => Math.round(Math.min(Math.max(Number.isFinite(level) ? level : 0, 0), 1) * LEVEL_MARKS);
 
 /** Said while Claude waits on the answer (on the phone, after the project). */
 export const WAITING = 'Claude is waiting on you';
@@ -983,11 +1005,12 @@ function withinBytes(lines: string[], w: number): string {
 
 /** Lines in a scroll the glasses move a line a swipe, passing a swipe on only at its top or end:
  * from `x` to the right, from `y` down to the foot, framed bright, and cut to what the glasses take
- * in a box. Whether there are more lines than it shows. */
-function scrollBox(id: number, name: string, x: number, y: number, lines: (room: number) => string[]): { box: TextBox; scrolls: boolean } {
+ * in a box. The lines are given its width and how many are in view at once. Whether there are more
+ * lines than it shows. */
+function scrollBox(id: number, name: string, x: number, y: number, lines: (room: number, shown: number) => string[]): { box: TextBox; scrolls: boolean } {
   const box: TextBox = { id, name, x, y, w: SCREEN_W - x, h: FOOT_Y - 4 - y, content: '', border: READING, capture: true, scroll: true };
   const [w, h] = roomIn(box);
-  const all = lines(w);
+  const all = lines(w, linesIn(h));
   return { box: { ...box, content: withinBytes(all, w) }, scrolls: all.length > linesIn(h) };
 }
 
@@ -1109,24 +1132,38 @@ function askedList(a: AnnouncementView, at: number, chosen: number | null, count
   ];
 }
 
+/** While listening: that it is, how loud you are heard lately (a mark lit for each twelfth), whether
+ * that is you or only the quiet of a room, and how long you have spoken and have left. */
+function listeningLines(h: Extract<Hearing, { stage: 'listening' }>): string[] {
+  const lit = levelMarks(h.level);
+  const left = Math.max(0, SPEAK_MOST_S - h.seconds);
+  return [
+    '● Listening… say it now',
+    [...Array<string>(lit).fill('■'), ...Array<string>(LEVEL_MARKS - lit).fill('□')].join(' '),
+    lit > QUIET_MARKS ? 'hearing you' : 'say something',
+    `${clockOf(h.seconds)} · ${left} ${left === 1 ? 'second' : 'seconds'} left`,
+  ];
+}
+
 /** Your own words being heard: what is asked above, as the list has it; under it, framed bright,
- * that the microphone is listening and for how long so far, that the words are being written down,
- * or why they could not be; and what the ring does. The same boxes throughout, so each second,
- * and each step on, changes only words and brightness. */
+ * that the microphone is listening, how loud and for how long so far, that the words are being
+ * written down, or why they could not be; and what the ring does. The same boxes throughout, so
+ * each change while listening, and each step on, changes only words and brightness. */
 function askedHearing(a: AnnouncementView, h: Hearing): TextBox[] {
   const box: TextBox = {
     id: 5, name: 'hearing', x: OPEN_X, y: ROWS_Y, w: OPEN_W, h: FOOT_Y - 4 - ROWS_Y, content: '', border: READING,
     level: h.stage === 'writing' ? SOFT : BRIGHT,
   };
   const [w] = roomIn(box);
+  // Listening has four lines from the top of the frame; a line or two after it start a line down.
   const lines =
-    h.stage === 'listening' ? ['● Listening… say it now', `${clockOf(h.seconds)} / ${clockOf(SPEAK_MOST_S)}`]
-    : h.stage === 'writing' ? ['○ Writing it down…']
-    : fitLines(`○ ${upperFirst(oneLine(h.reason))}`, w, 2).split('\n');
+    h.stage === 'listening' ? listeningLines(h)
+    : h.stage === 'writing' ? ['', '○ Writing it down…']
+    : ['', ...fitLines(`○ ${upperFirst(oneLine(h.reason))}`, w, 2).split('\n')];
   const hints = h.stage === 'listening' ? ['Tap: done', 'Hold: cancel'] : h.stage === 'writing' ? ['One moment'] : ['Tap: try again', 'Hold: back to the list'];
   return [
     promptBox(a, false),
-    { ...box, content: ['', ...lines.map((line) => centred(fitLine(line, w), w))].join('\n') },
+    { ...box, content: lines.map((line) => (line ? centred(fitLine(line, w), w) : '')).join('\n') },
     footBox(hints, true),
   ];
 }
@@ -1220,8 +1257,14 @@ function scrollLines(line: string, room = READ_ROOM): string[] {
 /** Before Claude's whole reply, after the points. */
 export const THE_REPLY = 'The reply';
 
+/** That heading as a divider: between rules as wide as the report's scroll leaves them. */
+export const REPLY_DIVIDER = ((): string => {
+  const rule = '─'.repeat(Math.max(3, Math.floor((READ_ROOM - width(` ${THE_REPLY} `)) / 2 / width('─'))));
+  return fitLine(`${rule} ${THE_REPLY} ${rule}`, READ_ROOM);
+})();
+
 /** The whole report, a line at a time as the scroll breaks it: its summary, its other points, then
- * Claude's whole reply (with none of those, how the work went). */
+ * Claude's whole reply under its divider (with none of those, how the work went). */
 function reportLines(s: SessionView): string[] {
   const r = s.report;
   if (!r) return [];
@@ -1230,7 +1273,7 @@ function reportLines(s: SessionView): string[] {
   const lines = [
     ...(summary ? scrollLines(summary) : []),
     ...reportPoints(r).filter((p) => p !== r.summary.trim()).flatMap((p) => scrollLines(`${BULLET}${drawable(p)}`)),
-    ...(reply ? [THE_REPLY, ...reply.split('\n').flatMap((line) => scrollLines(line))] : []),
+    ...(reply ? [REPLY_DIVIDER, ...reply.split('\n').flatMap((line) => scrollLines(line))] : []),
   ];
   return lines.length ? lines : [fitLine(doneLine(r), READ_ROOM)];
 }
@@ -1288,23 +1331,56 @@ export function reportScreen({ session: s, part, now }: ReportRead, t: ClientPac
 
 // ---------- a Steward's report to court ----------
 
+/** A plan's first line in a Steward's report: a mark for each step (■ done, ▶ under way, □ ahead)
+ * and, at the right, which step it is on; with more steps than the line has room for, that alone. */
+function planLine(p: PlanView, room: number): string {
+  const done = clamp(p.done, 0, p.total);
+  // Never more marks than a line could hold.
+  const track = p.total <= room / width('■ ') ? Array.from({ length: p.total }, (_, i) => (i < done ? '■' : i === done ? '▶' : '□')).join(' ') : '';
+  const at = lowerFirst(planWords(p));
+  return track && width(`${track}   ${at}`) <= room ? spread([track, at], room) : fitLine(planWords(p), room);
+}
+
+const BEFORE = 'Before: ';
+
+/** What a Steward's report says of its session, a line at a time at width `room`, `shown` of them in
+ * view: with a plan, how far through it the session is and the step under way; what it is doing
+ * now; then what it did before, the latest first, a line each, as many as are in view; then the
+ * report's own words, `said`, so nothing it says is lost. Without a clock, not how long ago. */
+function stewardLines(s: SessionView, said: string, now: number | undefined, room: number, shown: number): string[] {
+  const wrapped = (text: string) => fitLines(text, room, EVERY_LINE).split('\n');
+  const plan = s.plan?.total ? s.plan : null;
+  const step = plan ? oneLine(plan.step) : '';
+  const told = [...(plan ? [planLine(plan, room)] : []), ...(step ? wrapped(step) : []), ...wrapped(`○ Now: ${oneLine(sessionDoing(s))}`)];
+  // The trail's latest is what it is doing now, while it works.
+  const trail = (s.trail ?? []).filter((x, i) => (i > 0 || x.what !== s.activity) && oneLine(x.what));
+  const before = trail.slice(0, Math.max(0, shown - told.length)).map((x, i) => {
+    const lead = i ? '' : BEFORE;
+    const when = now === undefined ? '' : ` · ${ago(now - x.at)}`;
+    return `${lead}${fitLine(oneLine(x.what), room - width(lead) - width(when))}${when}`;
+  });
+  return [...told, ...before, ...wrapped(said)];
+}
+
 /** A Steward's report to court, read as what a session asks is, the court's interface cleared
- * away: a banner with what it is and the project; the Steward's face; their name, and how far
- * through its plan their session is; their words, quoted, in the scroll, which takes the ring and
- * the swipes; and what the ring does, dimmest (a tap carries it on). With its session not known (a
- * report kept from before) or gone, the visitor's own portrait and name, and no project. */
+ * away: a banner with what it is and the project; the Steward's face; their name, and how long
+ * their session has been at work; in the scroll, which takes the ring and the swipes, how far
+ * through its plan it is, what it is doing and what it did before, then their words, quoted; and
+ * what the ring does, dimmest (a tap carries it on). With its session not known (a report kept
+ * from before) or gone, the visitor's own portrait and name, no project, and their words alone. */
 function stewardScreen(v: MainView, report: VisitorView, t: ClientPack): Screen {
   const lex = t.lexicon;
   const s = report.steward ? workOf(v.state).sessions.find((x) => x.id === report.steward) : undefined;
   const said = `“${oneLine(report.request.slice(0, SAID_MOST))}”`;
-  const words = scrollBox(5, 'said', OPEN_X, READ_Y, (w) => fitLines(said, w, EVERY_LINE).split('\n'));
+  const words = scrollBox(5, 'said', OPEN_X, READ_Y, (w, shown) => (s ? stewardLines(s, said, v.now, w, shown) : fitLines(said, w, EVERY_LINE).split('\n')));
   // The face the session sent, else the visitor's portrait from the theme's art.
   const face: Picture = { kind: 'sprite', sprite: s?.face.length ? s.face : portraitOf(t.art, report.look), size: 'small' };
   const tap = moves(v).tap === 'carry' ? [fill(lex.tap, { move: lex.carry })] : [];
+  const busy = s ? atWork(s, v.now) : null;
   return {
     texts: [
       bannerBox(lex.work.report, s?.project ?? ''),
-      titleBox(ASKED_Y, `◇ ${s ? stewardName(s.office, s.steward) : report.name}`, s?.plan?.total ? lowerFirst(planWords(s.plan)) : '', SOFT),
+      titleBox(ASKED_Y, `◇ ${s ? stewardName(s.office, s.steward) : report.name}`, busy ? `at work ${busy}` : '', SOFT),
       words.box,
       footBox([words.scrolls ? '▲▼ scroll' : null, ...tap, lex.hold], false),
     ],
@@ -1539,9 +1615,19 @@ const endedWord = (t: ClientPack): string => fill(t.lexicon.story.ended, { title
 /** Names in a list: "A", "A and B", "A, B and C". */
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
+/** An ended story's ending, framed bright, as a scroll is. */
+const ENDING_FRAME: Border = READING;
+
+/** Whether two sentences say the same, but for case, the spaces round them and a full stop. */
+const sameSaid = (a: string, b: string): boolean => {
+  const plain = (s: string) => s.trim().replace(/\.$/, '').trim().toLowerCase();
+  return plain(a) === plain(b);
+};
+
 /** A story: its title in the banner, with how far it has got (or the theme's word for its end);
  * its premise, framed; the latest decision on it, dim, and what came of it under it; an ended
- * story's ending; and who is in it, dim, along the bottom. */
+ * story's ending, framed bright (what came of the decision left to it when they say the same);
+ * and who is in it, dim, along the bottom. */
 function storyPage(s: StoryView, t: ClientPack, more: boolean): Page {
   const lex = t.lexicon;
   const stands = s.resolved ? `${endedWord(t)}  ${partsDone(s.of, s.of)}` : `part ${s.part} of ${s.of}  ${partsDone(s.part, s.of)}`;
@@ -1555,18 +1641,23 @@ function storyPage(s: StoryView, t: ClientPack, more: boolean): Page {
     ? [{ id: 6, name: 'people', x: 0, y: PAGE_Y + PAGE_H - ROW_H, w: SCREEN_W, h: ROW_H, content: fitLine(`With ${listed(s.people)}`, ROOM), level: DIM }]
     : [];
   let y = PAGE_Y + (framed[0] ? framed[0].h + 4 : 0);
-  const lines = Math.floor(((people[0]?.y ?? PAGE_Y + PAGE_H) - y) / LINE);
   const latest = s.entries.at(-1);
   const entry = latest
     ? `${latest.approved ? '▲' : '▼'} ${latest.approved ? lex.choice.approved : lex.choice.refused} · ${lex.ruler} ${numeral(latest.reign, lex.rulers_numeral)}, ${lowerFirst(lex.day)} ${latest.day}`
     : '';
-  const ending = s.ending ? fill(lex.ending, { text: s.ending }) : '';
+  const ending = s.ending?.trim() ? `■ ${s.ending.trim()}` : '';
+  // The ending's frame takes the room round its lines, and a gap above it.
+  const endingInset = ENDING_FRAME.width + ENDING_FRAME.pad;
+  const endingRoom = SCREEN_W - 2 * endingInset;
+  const lines = Math.floor(((people[0]?.y ?? PAGE_Y + PAGE_H) - y - (ending ? 2 * endingInset + 4 : 0)) / LINE);
+  // The ending is told once: what came of the last decision is left to it when they say the same.
+  const outcome = latest?.outcome && !(s.ending && sameSaid(latest.outcome, s.ending)) ? upperFirst(latest.outcome) : '';
   const outcomeRoom = SCREEN_W - OUTCOME_X - 2 * PAD;
   // Under the entry, what came of it; an ended story's ending keeps two lines of what is left, and
   // what came of the decision at least one.
   const left = lines - (entry ? 1 : 0);
-  const endingMost = ending ? Math.max(Math.min(lineCount(ending, ROOM), 2, latest?.outcome ? left - 1 : left), 0) : 0;
-  const outcomeMost = latest?.outcome ? left - endingMost : 0;
+  const endingMost = ending ? Math.max(Math.min(lineCount(ending, endingRoom), 2, outcome ? left - 1 : left), 0) : 0;
+  const outcomeMost = outcome ? left - endingMost : 0;
   const texts: TextBox[] = [bannerBox(s.title.toUpperCase(), stands), ...framed];
   const put = (id: number, name: string, x: number, content: string, room: number, level: Level) => {
     if (!content) return;
@@ -1575,8 +1666,11 @@ function storyPage(s: StoryView, t: ClientPack, more: boolean): Page {
     y += h;
   };
   put(3, 'entry', 0, entry && lines > 0 ? fitLine(entry, ROOM) : '', ROOM, DIM);
-  put(4, 'outcome', OUTCOME_X, outcomeMost > 0 ? fitLines(upperFirst(latest!.outcome), outcomeRoom, outcomeMost) : '', outcomeRoom, BRIGHT);
-  put(5, 'ending', 0, endingMost > 0 ? fitLines(ending, ROOM, endingMost) : '', ROOM, SOFT);
+  put(4, 'outcome', OUTCOME_X, outcomeMost > 0 ? fitLines(outcome, outcomeRoom, outcomeMost) : '', outcomeRoom, BRIGHT);
+  if (endingMost > 0) {
+    const told = fitLines(ending, endingRoom, endingMost);
+    texts.push({ id: 5, name: 'ending', x: 0, y: y + 4, w: SCREEN_W, h: lineCount(told, endingRoom) * LINE + 2 * endingInset, content: told, level: BRIGHT, border: ENDING_FRAME });
+  }
   return { texts: [...texts, ...people, chronicleFoot([more ? '▲▼ pages' : null, TAP_CONTENTS, HOLD_BACK])], images: [] };
 }
 
