@@ -95,7 +95,7 @@ If the server has a speech-to-text service, you can answer a session in your own
 - **A question:** what you say is your answer, as if you had typed it at the keyboard instead of picking one of Claude's options.
 - **The end of a turn:** what you say is Claude's next instruction, and it carries on with it.
 
-The glasses record you and send the sound to the server, which writes it down and sends the text back. You read it and confirm it before it goes to Claude.
+The glasses record you and send the sound to the server, which writes it down and sends the text back. You read it and confirm it before it goes to Claude. Playing in a browser instead, your computer's microphone does the same; the browser asks first, and only on an https page or localhost.
 
 This is experimental. It is made for the sound the Even Hub simulator sends, which comes from your computer's microphone, and the writing down has been tested, but it has not yet been tried on real G2 glasses.
 

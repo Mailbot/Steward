@@ -20,7 +20,7 @@ import { GlassesDisplay, type PictureSent } from './display.ts';
 import { rgba } from './draw.ts';
 import { Game, type Display } from './game.ts';
 import { actionOf, Debounce, pcmOf, type Action } from './input.ts';
-import { GlassesMicrophone } from './microphone.ts';
+import { BrowserMicrophone, GlassesMicrophone } from './microphone.ts';
 import { GREEN, PreviewDisplay } from './preview.ts';
 import { askedFrom, lately, planWords, reportPoints, sessionOrder, sessionState, stewardName, workOf } from './screens.ts';
 import { cloudOf, difficultyChoices, loadSettings, playing, saveSettings, signInAddress, themeChoices, type Built, type Store, type Where } from './settings.ts';
@@ -352,8 +352,9 @@ async function main(): Promise<void> {
       })
     : null;
   if (glasses) displays.push(glasses);
-  // In a plain browser there is no microphone, and answering in your own words is not offered.
-  const microphone = bridge ? new GlassesMicrophone(bridge, log) : undefined;
+  // In the Even app, the glasses' microphone; in a browser, the computer's own, where it has one.
+  const glassesMicrophone = bridge ? new GlassesMicrophone(bridge, log) : null;
+  const microphone = glassesMicrophone ?? new BrowserMicrophone(globalThis, log);
   pictureSent = debugPanelOn(() => api, () => glasses?.sent ?? []);
   $('where').textContent = bridge
     ? 'On your G2, with the ring: swipe up for ▲, down for ▼, hold for your sessions, double tap to leave.'
@@ -382,7 +383,7 @@ async function main(): Promise<void> {
     bridge.onEvenHubEvent((event) => {
       // What the microphone hears comes as events too.
       const pcm = pcmOf(event);
-      if (pcm) return microphone?.heard(pcm);
+      if (pcm) return glassesMicrophone?.heard(pcm);
       const a = actionOf(event);
       if (a && once.accept(a, performance.now())) act(a);
     });
