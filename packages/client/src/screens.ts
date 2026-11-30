@@ -451,7 +451,14 @@ export interface MainView {
   now?: number;
   /** How far the bubble's words have moved (see `bubbleWords`). */
   tick?: number;
+  /** The error is the token's: missing or wrong. Trying again won't mend it, so a tap isn't offered. */
+  stuck?: boolean;
+  /** No state yet, and it's taking a while: the server is waking up. */
+  waking?: boolean;
 }
+
+/** While a server that sleeps when no one plays wakes up. */
+export const WAKING = 'Waking the server: the first visit after a quiet spell takes a few seconds';
 
 /**
  * What each gesture does now. A swipe answers the visitor: up approves, down refuses (either
@@ -462,8 +469,8 @@ export interface MainView {
  * own screen takes the gestures). A hold is always your sessions (the chronicle is their last row),
  * and a double tap leaves.
  */
-export function moves({ state: s, error }: MainView): Partial<Record<Gesture, Move>> {
-  if (error) return { tap: 'retry' };
+export function moves({ state: s, error, stuck }: MainView): Partial<Record<Gesture, Move>> {
+  if (error) return stuck ? {} : { tap: 'retry' };
   if (workOf(s).announcement) return {};
   if (s?.over) return { tap: 'next' };
   const report: Partial<Record<Gesture, Move>> = courtReport(s) ? { tap: 'report' } : {};
@@ -475,8 +482,9 @@ export function moves({ state: s, error }: MainView): Partial<Record<Gesture, Mo
 /** The words of the main screen: [the who box's tag, its name, the plea, fitted to `lines`]. */
 function mainWords(v: MainView, t: ClientPack | null, lines: number): [string, string, string] {
   const s = v.state;
-  if (!t) return ['', '', v.error ?? '…'];
+  if (!t) return ['', '', v.error ?? (v.waking ? WAKING : '…')];
   const lex = t.lexicon;
+  if (v.error && v.stuck) return ['', '', v.error];
   if (v.error) return [lex.unreachable.tag, lex.unreachable.who, fill(lex.unreachable.text, { error: v.error })];
   if (!s) return ['', '', lex.opening];
   if (s.over) {

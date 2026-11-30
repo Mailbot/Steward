@@ -166,6 +166,12 @@ describe('the token', () => {
     expect((await api(r, 'GET', '/api/nowhere')).status).toBe(404);
   });
 
+  it('is not needed to ask where to sign in for one', async () => {
+    const r = await start();
+    expect(await call(r.port, 'GET', '/api/about')).toMatchObject({ status: 200, json: { signIn: null } });
+    expect((await call(r.port, 'POST', '/api/about')).status).toBe(405);
+  });
+
   it('is not asked for when none is set', async () => {
     const r = await start({ token: null });
     expect((await call(r.port, 'GET', '/api/state')).status).toBe(200);
@@ -209,6 +215,7 @@ describe('a game for each player', () => {
       expect(await call(host.port, 'GET', '/api/state')).toMatchObject({ status: 401, json: { error: 'sign in to get your token', signIn: 'https://sign-in.example' } });
       expect((await call(host.port, 'GET', '/api/state', { headers: { Authorization: 'Bearer eve' } })).status).toBe(401);
       expect((await call(host.port, 'GET', '/health')).status).toBe(200);
+      expect(await call(host.port, 'GET', '/api/about')).toMatchObject({ status: 200, json: { signIn: 'https://sign-in.example' } });
       expect(asked).toEqual(['ann', 'ann', 'bob', null, 'eve']);
     } finally {
       for (const g of games.values()) await g.close();

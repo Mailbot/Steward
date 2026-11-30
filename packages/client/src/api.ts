@@ -37,24 +37,34 @@ export interface StewardApi {
   debug(): Promise<DebugEntries>;
 }
 
-/** The server turned a call away for its token: wrong or missing. A hosted server says where to
- * sign in for one. */
+/** The server turned a call away for its token: missing, or (`given`) wrong. A hosted server says
+ * where to sign in for one. Its message is for the glasses, which can't follow a link: the page
+ * shows the way in. */
 export class TokenNeeded extends Error {
   readonly signIn: string | null;
+  readonly given: boolean;
 
-  constructor(signIn: string | null) {
-    super(signIn ? `sign in at ${hostOf(signIn)} to get your token` : 'wrong or missing token');
+  constructor(signIn: string | null, given = false) {
+    super(
+      given
+        ? signIn ? "That token didn't work: sign in again for a new one" : "That token didn't work: check it in the settings"
+        : signIn ? 'Sign in to play: your token is on the sign-in page' : 'This server needs its token: put it in the settings',
+    );
     this.name = 'TokenNeeded';
     this.signIn = signIn;
+    this.given = given;
   }
 }
 
-/** An address as the glasses can show it: its host alone. */
-function hostOf(address: string): string {
+/** Where the server at `base` sends a player to sign in for a token; null if it has no sign-in
+ * page, or can't be asked. */
+export async function signInOf(base: string, send: typeof fetch = fetch): Promise<string | null> {
   try {
-    return new URL(address).host;
+    const res = await send(`${base.replace(/\/+$/, '')}/api/about`, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const said = (await res.json()) as { signIn?: unknown };
+    return res.ok && typeof said.signIn === 'string' ? said.signIn : null;
   } catch {
-    return address;
+    return null;
   }
 }
 
@@ -125,7 +135,7 @@ export function httpApi(base: string, token: string | null, opts: HttpOptions = 
       });
       json = await res.json().catch(() => null);
     } catch (e) {
-      throw new Error(late ? 'no answer in time' : o.signal?.aborted ? 'stopped' : `no connection (${(e as Error).message})`);
+      throw new Error(late ? 'no answer in time' : o.signal?.aborted ? 'stopped' : 'no connection', { cause: e });
     } finally {
       clearTimeout(timer);
       o.signal?.removeEventListener('abort', stop);
@@ -133,7 +143,7 @@ export function httpApi(base: string, token: string | null, opts: HttpOptions = 
     if (late) throw new Error('no answer in time');
     if (res.status === 401) {
       const signIn = (json as { signIn?: unknown } | null)?.signIn;
-      throw new TokenNeeded(typeof signIn === 'string' ? signIn : null);
+      throw new TokenNeeded(typeof signIn === 'string' ? signIn : null, !!token);
     }
     if (res.status === 409 && (json as { paused?: unknown } | null)?.paused === true) throw new Paused();
     const said = (json as { error?: unknown } | null)?.error;

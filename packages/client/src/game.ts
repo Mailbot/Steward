@@ -42,9 +42,11 @@
 // A state names its theme by hash, so a switch made elsewhere is noticed: the new pack is fetched
 // before the state is drawn. When the server pauses the long-poll (no one has played for a while),
 // it stops, and the screen stays as it is: the player's next move carries on, and starts it again.
+// The page is told how things stand (`Status`): waking, playing, paused, out of reach or needing a
+// token. Out of reach, it tries again by itself every so often, when `outOfReachRetryMs` is set.
 
 import type { AnnouncementView, Chronicle, ClientPack, Difficulty, SessionView, State, ThemeList } from '@steward/engine';
-import { Paused, type StewardApi } from './api.ts';
+import { Paused, TokenNeeded, type StewardApi } from './api.ts';
 import type { Action } from './input.ts';
 import { NO_MICROPHONE, PCM_BYTES, PCM_RATE, joined, type Microphone } from './microphone.ts';
 import {
@@ -110,7 +112,21 @@ export interface GameOptions {
   onError?: (error: Error) => void;
   /** What hears your own words, to answer in them; with none, they are not offered. */
   microphone?: Microphone;
+  /** Told when how things stand changes (the page shows the way in, a pause, or trouble). */
+  onStatus?: (status: Status) => void;
+  /** Out of reach, the wait before trying again by itself, doubled each time (a minute at most);
+   * unset, it waits for a tap. */
+  outOfReachRetryMs?: number;
 }
+
+/** How things stand, for the page. */
+export type Status =
+  | { kind: 'opening' }
+  | { kind: 'waking' }
+  | { kind: 'playing' }
+  | { kind: 'paused' }
+  | { kind: 'out'; error: string }
+  | { kind: 'token'; given: boolean; signIn: string | null };
 
 type View = 'main' | 'reaction' | 'chronicle' | 'sessions' | 'announcement' | 'report';
 
@@ -202,6 +218,16 @@ export class Game {
   part = 0;
   /** A call under way: a swipe or tap meanwhile is not a second choice. */
   busy = false;
+  /** What went wrong, when something did (`error` is its message). */
+  private trouble: Error | null = null;
+  /** The server paused the long-poll while no one played. */
+  private paused = false;
+  /** No state yet, and it's taking a while. */
+  private waking = false;
+  /** Tries since the server was last reached, for the wait before the next. */
+  private retries = 0;
+  /** The status the page was last told. */
+  private told = '';
   private api: StewardApi;
   private readonly displays: readonly Display[];
   private readonly opts: GameOptions;
@@ -276,7 +302,61 @@ export class Game {
   }
 
   private mainView(): MainView {
-    return { state: this.state, error: this.error, now: this.now(), tick: this.tick };
+    return { state: this.state, error: this.error, now: this.now(), tick: this.tick, stuck: this.trouble instanceof TokenNeeded, waking: this.waking && !this.state };
+  }
+
+  /** How things stand now. */
+  status(): Status {
+    const t = this.trouble;
+    if (t instanceof TokenNeeded) return { kind: 'token', given: t.given, signIn: t.signIn };
+    if (this.error) return { kind: 'out', error: this.error };
+    if (!this.state) return { kind: this.waking ? 'waking' : 'opening' };
+    return { kind: this.paused ? 'paused' : 'playing' };
+  }
+
+  /** The page is told how things stand, when that has changed. */
+  private notify(): void {
+    const s = this.status();
+    const key = JSON.stringify(s);
+    if (key === this.told) return;
+    this.told = key;
+    this.opts.onStatus?.(s);
+  }
+
+  /** The first state is taking a while (the page's own timer says): the screen says the server is
+   * waking. */
+  slow(): void {
+    if (this.state || this.error || this.waking) return;
+    this.waking = true;
+    this.render();
+  }
+
+  /** Ask the server again now (the page's Try now). */
+  retry(): Promise<void> {
+    return this.call(() => this.api.state());
+  }
+
+  /** Out of reach: another try in a while, unless something else asks first. */
+  private retryLater(): void {
+    const first = this.opts.outOfReachRetryMs;
+    if (!first || !this.active || this.trouble instanceof TokenNeeded) return;
+    const ms = Math.min(first * 2 ** this.retries, 60_000);
+    this.retries++;
+    const gen = this.generation;
+    this.after(ms, () => {
+      if (gen === this.generation && this.error && this.active && !this.busy) void this.call(() => this.api.state());
+    });
+  }
+
+  /** What went wrong, kept, logged and told. */
+  private failed(e: unknown, lost = false): void {
+    const err = e instanceof Error ? e : new Error(String(e));
+    this.error = err.message;
+    this.trouble = err;
+    const why = err.cause instanceof Error ? ` (${err.cause.message})` : '';
+    this.opts.log?.(err instanceof TokenNeeded ? `the server turned the token away: ${err.message}` : `${lost ? 'lost the server' : 'could not reach the server'}: ${err.message}${why}`);
+    this.opts.onError?.(err);
+    this.retryLater();
   }
 
   screen(): Screen {
@@ -312,6 +392,7 @@ export class Game {
     if ((bubble?.said ?? '') !== this.said) [this.said, this.tick] = [bubble?.said ?? '', 0];
     const s = this.screen();
     for (const d of this.displays) d.show(s);
+    this.notify();
     // Listening, this shows the latest: an update held back is no longer needed.
     if (this.hearing?.stage === 'listening') [this.heardAt, this.heardDue] = [this.now(), null];
     // Words longer than the bubble move on a step at a time while they show.
@@ -423,7 +504,7 @@ export class Game {
 
   private gesture(g: 'up' | 'down' | 'tap'): Promise<void> | void {
     if (this.view === 'reaction') return g === 'tap' ? this.carryOn() : undefined;
-    const move = moves({ state: this.state, error: this.error })[g];
+    const move = moves(this.mainView())[g];
     if (!move || this.busy || (!this.theme && move !== 'retry')) return;
     if (move === 'report') return this.openReport();
     if (move === 'next') return this.call(() => this.api.succeed());
@@ -754,17 +835,16 @@ export class Game {
       if (gen !== this.generation) return;
       await this.take(s);
       if (gen !== this.generation) return;
-      this.error = null;
+      [this.error, this.trouble, this.paused, this.retries] = [null, null, false, 0];
       then?.(s);
     } catch (e) {
       if (gen !== this.generation) return;
-      this.error = (e as Error).message;
-      this.opts.log?.(`could not reach the server: ${this.error}`);
-      this.opts.onError?.(e as Error);
+      this.failed(e);
     } finally {
       if (gen === this.generation) this.busy = false;
     }
     if (this.view !== 'chronicle' && this.seen() !== before) this.render();
+    this.notify();
     this.startPoll();
   }
 
@@ -868,15 +948,15 @@ export class Game {
         if (!current()) return;
         if (e instanceof Paused) {
           this.opts.log?.('paused while no one plays; your next move carries on');
+          this.paused = true;
+          this.notify();
           return;
         }
         if (++failures < pollTries) {
           await sleep(retryMs * failures);
           continue;
         }
-        this.error = (e as Error).message;
-        this.opts.log?.(`lost the server: ${this.error}`);
-        this.opts.onError?.(e as Error);
+        this.failed(e, true);
       }
       if (!current()) return;
       // What came of an answer, the chronicle and a report are drawn from what they were opened on.

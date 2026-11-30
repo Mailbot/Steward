@@ -141,7 +141,7 @@ npm ci
 STEWARD_SERVER=http://<address>:8090 npm run pack --workspace packages/client
 ```
 
-That writes `packages/client/steward.ehpk`. You can still change the server, switch theme and set the difficulty in the settings on the phone.
+That writes `packages/client/steward.ehpk`. You can still change the server (under Where to play), switch theme and set the difficulty on the phone.
 
 ## Steward Cloud
 
@@ -149,7 +149,7 @@ Steward Cloud runs the game for you, so there is no server or model to set up. E
 
 The settings on the phone offer it beside your own server when the app is built with its address. Pack an app for the cloud with `STEWARD_CLOUD=https://<cloud address> npm run pack --workspace packages/client` (add `STEWARD_SERVER` too, and the app can play either). For the image, set `STEWARD_CLOUD` in `.env` before `docker compose build`.
 
-Pick Steward Cloud in the settings, and the page says where to sign in. Put the token from there in the settings, or open the play link the sign-in page gives you.
+Pick Steward Cloud under Where to play. Without a token, the page offers to sign in, and the sign-in page sends you straight back, ready to play. You can also paste a token there, or open the play link the sign-in page gives you.
 
 The difficulty changes which requests come, never what an answer does: easy sends fewer that make things worse, hard sends more. It takes effect from the next visitor, and each theme's game keeps its own.
 
@@ -209,7 +209,7 @@ npm run steward -- hooks                   # the Claude Code settings that send 
 npm run steward -- replay tools/replay/bakery.json   # a recorded Claude Code session, played into a server
 ```
 
-The phone page's Debug panel shows the latest model calls (time to first token, total time, tokens), decisions (queue depth, whether the player waited, the difficulty) and pictures sent to the glasses (bytes, send time). The server's part comes from `GET /api/debug`, which needs the token like the rest of the API.
+The phone page's Debug panel, folded away at the bottom, shows its log and the latest model calls (time to first token, total time, tokens), decisions (queue depth, whether the player waited, the difficulty) and pictures sent to the glasses (bytes, send time). The server's part comes from `GET /api/debug`, which needs the token like the rest of the API.
 
 ## License
 

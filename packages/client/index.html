@@ -4,78 +4,136 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="./steward-mark.png" />
     <title>Steward</title>
   </head>
   <body>
-    <main>
-      <h1 id="title">Steward</h1>
-      <p id="where" class="where">Opening…</p>
+    <main id="page" class="starting">
+      <header class="top">
+        <img class="mark" src="./steward-mark.png" alt="" width="32" height="32" />
+        <h1 id="title">Steward</h1>
+        <a id="account" class="account" href="#" hidden data-testid="account-link">Account</a>
+      </header>
+      <p id="where" class="where" hidden></p>
 
-      <canvas id="screen" width="576" height="288" aria-label="What the glasses show" data-testid="preview-screen"></canvas>
-
-      <div class="keys" role="group" aria-label="Controls" data-testid="keys">
-        <button id="up" type="button" title="Swipe up (↑)" data-testid="keys-up-button">▲</button>
-        <button id="down" type="button" title="Swipe down (↓)" data-testid="keys-down-button">▼</button>
-        <button id="tap" type="button" title="Tap (Enter)" data-testid="keys-tap-button">Tap</button>
-        <button id="hold" type="button" title="Hold (C)" data-testid="keys-hold-button">Hold</button>
-        <button id="leave" type="button" title="Double tap" data-testid="keys-leave-button" hidden>Leave</button>
-      </div>
-
-      <section id="asked" class="asked" hidden aria-live="polite" aria-labelledby="asked-heading" data-testid="announcement">
-        <div class="bringer">
-          <canvas id="asked-face" class="face" width="16" height="16" aria-hidden="true" data-testid="announcement-face"></canvas>
-          <div class="about">
-            <h2 id="asked-heading" data-testid="announcement-heading"></h2>
-            <p id="asked-steward" class="steward" data-testid="announcement-steward"></p>
-            <p id="asked-from" class="note" data-testid="announcement-from"></p>
+      <div class="layout">
+        <div class="play">
+          <div id="paused" class="notice" hidden role="status" data-testid="paused">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M10 9v6M14 9v6"></path></svg>
+            <div>
+              <b>Paused while you were away</b>
+              <span>Press any button or key to carry on.</span>
+            </div>
           </div>
+
+          <div class="screen-box">
+            <canvas id="screen" width="576" height="288" aria-label="What the glasses show" data-testid="preview-screen"></canvas>
+          </div>
+
+          <div class="keys" role="group" aria-label="Controls" data-testid="keys">
+            <button id="up" type="button" title="Swipe up (↑)" data-testid="keys-up-button">▲<small>↑</small></button>
+            <button id="down" type="button" title="Swipe down (↓)" data-testid="keys-down-button">▼<small>↓</small></button>
+            <button id="tap" type="button" title="Tap (Enter)" data-testid="keys-tap-button">Tap<small>Enter</small></button>
+            <button id="hold" type="button" title="Hold (C)" data-testid="keys-hold-button">Hold<small>C</small></button>
+            <button id="leave" type="button" title="Double tap" data-testid="keys-leave-button" hidden>Leave</button>
+          </div>
+
+          <section id="gate" class="card gate" hidden aria-labelledby="gate-title" data-testid="gate">
+            <div class="said-block">
+              <h2 id="gate-title">Sign in to play</h2>
+              <p id="gate-text"></p>
+            </div>
+            <a id="gate-sign-in" class="button" href="#" hidden data-testid="gate-sign-in">Sign in to Steward Cloud</a>
+            <p id="gate-or" class="or" hidden><span>or paste a token</span></p>
+            <form id="gate-form" class="token-form" data-testid="gate-form">
+              <label for="gate-token">Your token</label>
+              <span class="row">
+                <input id="gate-token" type="password" autocomplete="off" spellcheck="false" data-testid="gate-token" />
+                <button type="submit" class="quiet">Play</button>
+              </span>
+              <span id="gate-hint" class="note"></span>
+            </form>
+          </section>
+
+          <section id="trouble" class="card trouble" hidden role="status" data-testid="trouble">
+            <p id="trouble-text"></p>
+            <button id="trouble-retry" type="button" class="quiet" data-testid="trouble-retry">Try now</button>
+          </section>
+
+          <section id="asked" class="asked" hidden aria-live="polite" aria-labelledby="asked-heading" data-testid="announcement">
+            <div class="bringer">
+              <canvas id="asked-face" class="face" width="16" height="16" aria-hidden="true" data-testid="announcement-face"></canvas>
+              <div class="about">
+                <h2 id="asked-heading" data-testid="announcement-heading"></h2>
+                <p id="asked-steward" class="steward" data-testid="announcement-steward"></p>
+                <p id="asked-from" class="note" data-testid="announcement-from"></p>
+              </div>
+            </div>
+            <p id="asked-label" class="note" hidden data-testid="announcement-label"></p>
+            <p id="asked-text" class="said" data-testid="announcement-text"></p>
+            <div id="asked-options" class="options" role="group" aria-label="Answers" data-testid="announcement-options"></div>
+          </section>
+
+          <details class="more help" data-testid="help">
+            <summary>How to play</summary>
+            <p id="help-choose">Someone comes before you with a request. Each choice moves four meters, and a meter that empties or fills is the end. Each answer shows which meters it moves, never how far. Last as long as you can.</p>
+            <p>With the R1 ring (or the glasses' temples): <b>swipe up</b> for ▲, <b>swipe down</b> for ▼, <b>hold</b> for your sessions (the stories so far are the last row), <b>double tap</b> to leave. When an answer has something to tell, what came of it follows: <b>tap</b> to carry on. When it is over, <b>tap</b> to start again. Here, the buttons do the same, or the keys: ↑, ↓, Enter for a tap and C for a hold.</p>
+            <p>When one of your sessions needs you, its Steward comes to court with what it asks, and the game waits: <b>swipe</b> to choose an answer, <b>tap</b> to send it, <b>hold</b> to answer at the keyboard instead. While the Steward arrives the ring does nothing, so a swipe meant for a visitor cannot answer it.</p>
+            <p>While a session's court is open, what it is doing shows under the visitor's name. Once it has finished, it says so there, and a <b>tap</b> brings its report: <b>swipe</b> to scroll it, <b>tap</b> to go back (the report set aside), <b>hold</b> for your sessions. Here, each session's card shows the same, and Claude's whole reply.</p>
+          </details>
+
+          <p id="own-instead" class="note centred" hidden>Running your own Steward server? <button id="own-instead-button" type="button" class="link">Play there instead</button></p>
         </div>
-        <p id="asked-label" class="note" hidden data-testid="announcement-label"></p>
-        <p id="asked-text" class="said" data-testid="announcement-text"></p>
-        <div id="asked-options" class="options" role="group" aria-label="Answers" data-testid="announcement-options"></div>
-      </section>
 
-      <details class="help" data-testid="help">
-        <summary>How to play</summary>
-        <p id="help-choose">Someone comes before you with a request. Each choice moves four meters, and a meter that empties or fills is the end. Each answer shows which meters it moves, never how far. Last as long as you can.</p>
-        <p>With the R1 ring (or the glasses' temples): <b>swipe up</b> for ▲, <b>swipe down</b> for ▼, <b>hold</b> for your sessions (the stories so far are the last row), <b>double tap</b> to leave. When an answer has something to tell, what came of it follows: <b>tap</b> to carry on. When it is over, <b>tap</b> to start again. Here, the buttons do the same, or the keys: ↑, ↓, Enter for a tap and C for a hold.</p>
-        <p>When one of your sessions needs you, its Steward comes to court with what it asks, and the game waits: <b>swipe</b> to choose an answer, <b>tap</b> to send it, <b>hold</b> to answer at the keyboard instead. While the Steward arrives the ring does nothing, so a swipe meant for a visitor cannot answer it.</p>
-        <p>While a session's court is open, what it is doing shows under the visitor's name. Once it has finished, it says so there, and a <b>tap</b> brings its report: <b>swipe</b> to scroll it, <b>tap</b> to go back (the report set aside), <b>hold</b> for your sessions. Here, each session's card shows the same, and Claude's whole reply.</p>
-      </details>
+        <div class="side">
+          <section id="sessions" class="card sessions" data-testid="sessions">
+            <h2>Claude Code sessions</h2>
+            <ul id="session-list" data-testid="sessions-list"></ul>
+            <div id="no-sessions" class="empty" data-testid="sessions-none">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"></path></svg>
+              <div>
+                <p>None yet. With the Steward plugin, each Claude Code session comes to court here and asks you what it needs.</p>
+                <a id="sessions-how" href="#" hidden>How to connect Claude Code</a>
+              </div>
+            </div>
+          </section>
 
-      <section id="sessions" class="sessions" data-testid="sessions">
-        <h2>Sessions</h2>
-        <ul id="session-list" data-testid="sessions-list"></ul>
-        <p id="no-sessions" class="note" data-testid="sessions-none">No sessions yet.</p>
-      </section>
+          <section id="your-game" class="card your-game" aria-labelledby="your-game-title" data-testid="your-game">
+            <h2 id="your-game-title">Your game</h2>
+            <label>Theme <select id="theme" disabled data-testid="settings-theme-select"><option>…</option></select></label>
+            <p id="theme-note" class="note" hidden></p>
+            <label>Difficulty <select id="difficulty" disabled data-testid="settings-difficulty-select"><option>…</option></select></label>
+            <p id="difficulty-note" class="note">Easy sends fewer requests that make things worse; hard sends more.</p>
+          </section>
 
-      <form id="settings" class="settings" data-testid="settings-form">
-        <fieldset id="play-on" class="where-choice" hidden data-testid="settings-where">
-          <legend>Play on</legend>
-          <label><input type="radio" name="where" value="own" data-testid="settings-where-own-radio" /> Your own server</label>
-          <label><input type="radio" name="where" value="cloud" data-testid="settings-where-cloud-radio" /> Steward Cloud</label>
-        </fieldset>
-        <div id="own" class="group" data-testid="settings-own">
-          <label>Server <input id="server" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="http://192.168.1.20:8090" autocomplete="off" data-testid="settings-server-input" /></label>
-          <label>Token <input id="token" type="password" placeholder="(only if STEWARD_TOKEN is set)" autocomplete="off" data-testid="settings-token-input" /></label>
+          <details id="where-to" class="more" data-testid="where-to">
+            <summary><span>Where to play</span><span id="where-now" class="summary-note"></span></summary>
+            <form id="settings" class="settings" data-testid="settings-form">
+              <fieldset id="play-on" class="where-choice" hidden data-testid="settings-where">
+                <legend>Play on</legend>
+                <label><input type="radio" name="where" value="own" data-testid="settings-where-own-radio" /> Your own server</label>
+                <label><input type="radio" name="where" value="cloud" data-testid="settings-where-cloud-radio" /> Steward Cloud</label>
+              </fieldset>
+              <div id="own" class="group" hidden data-testid="settings-own">
+                <label>Server <input id="server" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="http://192.168.1.20:8090" autocomplete="off" data-testid="settings-server-input" /></label>
+                <label>Token <input id="token" type="password" placeholder="(only if STEWARD_TOKEN is set)" autocomplete="off" data-testid="settings-token-input" /></label>
+              </div>
+              <div id="cloud" class="group" hidden data-testid="settings-cloud">
+                <label>Your token <input id="cloud-token" type="password" placeholder="(from signing in)" autocomplete="off" data-testid="settings-cloud-token-input" /></label>
+                <p id="sign-in" class="note" data-testid="settings-sign-in">Sign in to Steward Cloud to get your token, then put it here.</p>
+              </div>
+              <button type="submit" data-testid="settings-submit-button">Play here</button>
+            </form>
+          </details>
+
+          <details id="debug" class="more debug" data-testid="debug-panel">
+            <summary data-testid="debug-panel-toggle"><span>Debug</span><span class="summary-note">log and model calls</span></summary>
+            <div id="debug-body" data-testid="debug-panel-body"></div>
+            <h2 class="log-title">Log</h2>
+            <div id="log" class="log" aria-live="polite" data-testid="log"></div>
+          </details>
         </div>
-        <div id="cloud" class="group" hidden data-testid="settings-cloud">
-          <label>Your token <input id="cloud-token" type="password" placeholder="(from signing in)" autocomplete="off" data-testid="settings-cloud-token-input" /></label>
-          <p id="sign-in" class="note" data-testid="settings-sign-in">Sign in to Steward Cloud to get your token, then put it here.</p>
-        </div>
-        <button type="submit" data-testid="settings-submit-button">Play here</button>
-        <label>Theme <select id="theme" disabled data-testid="settings-theme-select"><option>…</option></select></label>
-        <p id="theme-note" class="note" hidden></p>
-        <label>Difficulty <select id="difficulty" disabled data-testid="settings-difficulty-select"><option>…</option></select></label>
-        <p id="difficulty-note" class="note">Easy sends fewer requests that make things worse; hard sends more.</p>
-      </form>
-
-      <details id="debug" class="debug" data-testid="debug-panel">
-        <summary data-testid="debug-panel-toggle">Debug</summary>
-        <div id="debug-body" data-testid="debug-panel-body"></div>
-      </details>
-
-      <div id="log" class="log" aria-live="polite" data-testid="log"></div>
+      </div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

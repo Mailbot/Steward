@@ -10,10 +10,10 @@
 
 import type { AnnouncementView, Chronicle, ClientPack, DebugEntries, Difficulty, ReportView, State, StoryView, ThemeList, WorkView } from '@steward/engine';
 import { describe, expect, it } from 'vitest';
-import { Paused, type StewardApi } from '../src/api.ts';
-import { BUBBLE_STEP_MS, Game, HEARD_MS, LEVEL_WINDOW_MS, PCM_MOST_BYTES, SECOND_MS, SETTLE_MS, levelOf, type Display, type GameOptions } from '../src/game.ts';
+import { Paused, TokenNeeded, type StewardApi } from '../src/api.ts';
+import { BUBBLE_STEP_MS, Game, HEARD_MS, LEVEL_WINDOW_MS, PCM_MOST_BYTES, SECOND_MS, SETTLE_MS, levelOf, type Display, type GameOptions, type Status } from '../src/game.ts';
 import { NO_MICROPHONE, PCM_BYTES, PCM_RATE, type Microphone } from '../src/microphone.ts';
-import { CONTENTS, SPEAK_MOST_S, levelMarks, reportParts, sameLayout, type Screen } from '../src/screens.ts';
+import { CONTENTS, SPEAK_MOST_S, levelMarks, reportParts, sameLayout, type Screen, WAKING } from '../src/screens.ts';
 import { FANTASY, STUB, announcement, chronicle, flush, item, last, report, session, state, visitor } from './helpers.ts';
 
 /** A server: plain calls answer at once (with the next of `states`, or the state as it is); a held
@@ -21,7 +21,7 @@ import { FANTASY, STUB, announcement, chronicle, flush, item, last, report, sess
 class FakeApi implements StewardApi {
   calls: string[] = [];
   states: State[] = [];
-  fail: string | null = null;
+  fail: string | Error | null = null;
   /** No one has played for a while: held requests are turned away, until a move. */
   paused = false;
   current: State;
@@ -35,7 +35,7 @@ class FakeApi implements StewardApi {
   private reply(call: string): Promise<State> {
     this.calls.push(call);
     this.paused = false;
-    if (this.fail) return Promise.reject(new Error(this.fail));
+    if (this.fail) return Promise.reject(typeof this.fail === 'string' ? new Error(this.fail) : this.fail);
     this.current = this.states.shift() ?? this.current;
     return Promise.resolve(this.current);
   }
@@ -43,7 +43,7 @@ class FakeApi implements StewardApi {
   state(hold?: { since: number; wait: number }, signal?: AbortSignal): Promise<State> {
     if (!hold) return this.reply('state');
     this.calls.push('hold');
-    if (this.fail) return Promise.reject(new Error(this.fail));
+    if (this.fail) return Promise.reject(typeof this.fail === 'string' ? new Error(this.fail) : this.fail);
     if (this.paused) return Promise.reject(new Paused());
     if (hold.since !== this.current.rev) return Promise.resolve(this.current);
     return new Promise((resolve, reject) => {
@@ -124,7 +124,7 @@ class FakeApi implements StewardApi {
   record: Chronicle = chronicle();
   chronicle(): Promise<Chronicle> {
     this.calls.push('chronicle');
-    return this.fail ? Promise.reject(new Error(this.fail)) : Promise.resolve(this.record);
+    return this.fail ? Promise.reject(typeof this.fail === 'string' ? new Error(this.fail) : this.fail) : Promise.resolve(this.record);
   }
   themes(): Promise<ThemeList> {
     return Promise.resolve({ active: this.current.theme.id, themes: [] });
@@ -421,6 +421,76 @@ describe('the main screen', () => {
     await flush();
     expect(display.text('plea')).toBe("Couldn't reach the throne room: no connection");
     expect(display.text('choices')).toBe('Tap: Try again');
+  });
+
+  it('tries again by itself while out of reach, waiting longer each time, when asked to', async () => {
+    const { api, game, timers } = setup(state(), { outOfReachRetryMs: 5000 });
+    api.fail = 'no connection';
+    await game.start();
+    expect(game.status()).toEqual({ kind: 'out', error: 'no connection' });
+    expect(timers.map((t) => t.ms)).toEqual([5000]);
+    timers.splice(0)[0]!.f();
+    await flush();
+    expect(timers.map((t) => t.ms)).toEqual([10000]);
+    api.fail = null;
+    timers.splice(0)[0]!.f();
+    await flush();
+    expect(game.error).toBeNull();
+    expect(game.status()).toEqual({ kind: 'playing' });
+    // A tap meanwhile tries at once, and the try that was waiting lets it be.
+    api.fail = 'no connection';
+    await game.retry();
+    const waiting = timers.splice(0);
+    expect(waiting.map((t) => t.ms)).toEqual([5000]);
+    api.fail = null;
+    await game.retry();
+    const calls = api.calls.length;
+    waiting[0]!.f();
+    await flush();
+    expect(api.calls.filter((c) => c === 'state')).toHaveLength(api.calls.slice(0, calls).filter((c) => c === 'state').length);
+  });
+
+  it('says the server is waking when the first state is slow to come', async () => {
+    const told: Status[] = [];
+    const { display, game } = setup(state(), { onStatus: (s) => told.push(s) });
+    const started = game.start();
+    game.slow();
+    expect(display.text('plea').replace(/\s+/g, ' ')).toBe(WAKING);
+    await started;
+    await flush();
+    expect(told.map((s) => s.kind)).toEqual(['opening', 'waking', 'playing']);
+    // Once there's a state, being slow later is not waking.
+    game.slow();
+    expect(game.status()).toEqual({ kind: 'playing' });
+  });
+
+  it('tells a token turned away from the server being out of reach, and offers no tap for it', async () => {
+    const logged: string[] = [];
+    const { api, display, game, timers } = setup(state(), { outOfReachRetryMs: 5000, log: (l) => logged.push(l) });
+    api.fail = new TokenNeeded('https://sign-in.example', true);
+    await game.start();
+    expect(game.status()).toEqual({ kind: 'token', given: true, signIn: 'https://sign-in.example' });
+    expect(display.text('plea')).toBe("That token didn't work: sign in again for a new one");
+    expect(display.text('choices')).toBe('');
+    expect(timers).toEqual([]);
+    expect(logged).toContain("the server turned the token away: That token didn't work: sign in again for a new one");
+    await game.act('tap');
+    expect(api.calls).toEqual(['state']);
+  });
+
+  it('tells the page when the server pauses while no one plays, and when a move carries on', async () => {
+    const told: Status[] = [];
+    const { api, game } = setup(plain(), { onStatus: (s) => told.push(s) });
+    await game.start();
+    await flush();
+    api.paused = true;
+    api.timeout();
+    await flush();
+    expect(game.status()).toEqual({ kind: 'paused' });
+    await game.act('up');
+    await flush();
+    expect(game.status()).toEqual({ kind: 'playing' });
+    expect(told.map((s) => s.kind)).toEqual(['opening', 'playing', 'paused', 'playing']);
   });
 
   it('gives up holding requests after a few fail in a row, saying so', async () => {

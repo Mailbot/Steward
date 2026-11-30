@@ -1,20 +1,43 @@
 :root {
   --green: #58f08a;
   --dim: #8aa59a;
+  --soft: #c9d6cf;
   --bg: #0b0f0d;
   --panel: #131a16;
+  --line: #22302a;
+  --edge: #2c3a32;
+  --amber: #f0c27b;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: #e6efe9;
   background: var(--bg);
+  line-height: 1.5;
 }
 
 body { margin: 0; }
-main { max-width: 640px; margin: 0 auto; padding: 16px; }
-h1 { margin: 0 0 4px; font-size: 1.4rem; }
+main { max-width: 640px; margin: 0 auto; padding: 16px 16px 32px; box-sizing: border-box; }
+h1, h2, p { margin: 0; }
 a { color: var(--green); }
-.where, .log, .note, .settings label { color: var(--dim); }
-.where { margin: 0 0 12px; }
+a:hover { color: #8cf7ae; }
+[hidden] { display: none !important; }
 
+/* The top line: the mark, the theme's name, and the way back to your account. */
+.top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.top .mark { flex: none; width: 32px; height: 32px; border-radius: 8px; }
+.top h1 { flex: 1; min-width: 0; font-size: 1.2rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top .account { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: 0.875rem; }
+.where { color: var(--dim); margin: -4px 0 12px; font-size: 0.9rem; }
+
+.layout { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-start; }
+.play, .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.play { flex: 999 1 560px; }
+.side { flex: 1 1 320px; }
+
+/* On a wide screen: the game on the left, your sessions and settings beside it. */
+@media (min-width: 1000px) {
+  main { max-width: 1200px; padding: 20px 24px 40px; }
+}
+
+.screen-box { position: relative; }
 #screen {
   display: block;
   width: 100%;
@@ -22,57 +45,129 @@ a { color: var(--green); }
   background: #000;
   border: 1px solid #1f2a24;
   border-radius: 10px;
+  transition: opacity 0.3s;
 }
-
-.keys { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.paused #screen { opacity: 0.45; }
 
 button {
   font: inherit;
+  font-weight: 600;
   color: var(--bg);
   background: var(--green);
-  border: 0;
-  border-radius: 8px;
+  border: 1px solid var(--green);
+  border-radius: 10px;
   padding: 10px 16px;
-  min-width: 56px;
+  min-height: 44px;
   cursor: pointer;
 }
+button.quiet { color: var(--green); background: transparent; }
+button.link { min-height: 0; padding: 0; border: 0; background: none; color: var(--green); font-weight: inherit; text-decoration: underline; }
+button:disabled { opacity: 0.5; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--bg);
+  background: var(--green);
+  box-sizing: border-box;
+}
+.button:hover { color: var(--bg); background: #8cf7ae; }
 
-.help, .settings, .debug, .sessions, .asked { background: var(--panel); border-radius: 10px; padding: 10px 14px; margin: 12px 0; }
-.help summary, .debug summary { cursor: pointer; }
-.settings, .settings label { display: grid; gap: 8px; }
-.settings label { gap: 4px; font-size: 0.9rem; }
+/* The ring's four moves, each with the key that does the same here. */
+.keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.keys button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 56px; padding: 6px 4px; line-height: 1.15; }
+.keys small { font-size: 0.7rem; font-weight: 500; opacity: 0.75; }
+.app .keys small { display: none; }
+.app .keys { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.starting .keys button, .gated .keys button { opacity: 0.35; pointer-events: none; }
+.starting #your-game { display: none; }
 
-.settings input, .settings select {
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.card h2 { font-size: 0.95rem; font-weight: 650; }
+.note { color: var(--dim); font-size: 0.85rem; }
+.centred { text-align: center; }
+
+/* A moment's news above the screen: paused while no one played. */
+.notice { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--green); border-radius: 12px; background: var(--panel); color: var(--green); }
+.notice div { display: flex; flex-direction: column; }
+.notice b { color: #e6efe9; font-weight: 650; font-size: 0.95rem; }
+.notice span { color: var(--dim); font-size: 0.8rem; }
+
+/* The way in, when there's no token (or one that didn't work). */
+.gate { border-color: var(--green); gap: 16px; }
+.gate.turned { border-color: var(--amber); }
+.gate h2 { font-size: 1.25rem; font-weight: 700; }
+.gate .said-block { display: flex; flex-direction: column; gap: 4px; }
+.gate .said-block p { color: var(--soft); font-size: 0.95rem; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--dim); font-size: 0.85rem; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--edge); }
+.token-form { display: flex; flex-direction: column; gap: 6px; }
+.token-form label { font-size: 0.85rem; color: var(--soft); }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; min-width: 0; }
+.gated .keys, .gated .side > :not(#where-to), .gated #where-to:not([open]) { display: none; }
+
+.trouble { border-color: var(--amber); }
+.trouble p { color: var(--soft); font-size: 0.95rem; }
+
+input, select {
   font: inherit;
-  padding: 8px 10px;
-  border: 1px solid #2c3a32;
-  border-radius: 6px;
+  font-size: 1rem;
+  padding: 8px 12px;
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
   background: var(--bg);
   color: #e6efe9;
+  box-sizing: border-box;
 }
 
-.group { display: grid; gap: 8px; }
+/* What you can fold away: how to play, where to play, and the debug panel. */
+.more { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 0 18px; }
+.more > summary { cursor: pointer; min-height: 48px; display: flex; align-items: center; gap: 12px; list-style: none; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary > span:first-child { flex: 1; }
+.more > summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 4px auto; border: solid var(--dim); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.2s; }
+.more[open] > summary::after { transform: rotate(-135deg); margin-bottom: -4px; }
+.more[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.more[open] { padding-bottom: 14px; }
+.summary-note { color: var(--dim); font-size: 0.85rem; }
+.help p { margin: 0 0 10px; color: var(--soft); font-size: 0.95rem; }
+
+.your-game label, .settings label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--soft); }
+.settings { display: grid; gap: 12px; }
+.group { display: grid; gap: 12px; }
 .where-choice { display: flex; flex-wrap: wrap; gap: 6px 18px; border: 0; margin: 0; padding: 0; }
-.where-choice legend { padding: 0; margin-bottom: 4px; color: var(--dim); font-size: 0.9rem; }
+.where-choice legend { padding: 0; margin-bottom: 4px; color: var(--dim); font-size: 0.85rem; }
 .settings .where-choice label { display: flex; align-items: center; gap: 6px; color: #e6efe9; font-size: 1rem; }
-[hidden] { display: none !important; }
-.note { margin: 0; font-size: 0.85rem; }
-.log { font: 0.8rem ui-monospace, Consolas, monospace; max-height: 160px; overflow: auto; }
+.where-choice input { min-height: 0; }
+
+.log-title { margin: 14px 0 4px; font-size: 0.9rem; font-weight: 600; color: var(--dim); }
+.log { font: 0.8rem ui-monospace, Consolas, monospace; max-height: 200px; overflow: auto; color: var(--dim); }
 
 /* A Steward's face: a pixel a cell, scaled up crisp, framed on black. */
 .face { flex: none; width: 64px; height: 64px; padding: 4px; background: #000; border: 2px solid var(--green); border-radius: 6px; image-rendering: pixelated; }
 .face.small { width: 32px; height: 32px; padding: 3px; border: 1px solid #3c5a49; border-radius: 4px; }
 
-.sessions h2 { margin: 0 0 6px; font-size: 0.9rem; font-weight: 600; color: var(--dim); }
 #session-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.sessions .empty { display: flex; gap: 12px; align-items: flex-start; color: var(--green); }
+.sessions .empty svg { flex: none; margin-top: 2px; }
+.sessions .empty p { color: var(--soft); font-size: 0.95rem; }
+.sessions .empty a { display: inline-flex; align-items: center; min-height: 32px; font-size: 0.9rem; }
 
 /* A session's card: who and how it is, then what it is doing or what it reported, then its buttons.
    One with a report unseen stands out. */
-.session { display: grid; gap: 12px; padding: 14px; border: 1px solid #3c5a49; border-radius: 14px; background: #121a15; overflow-wrap: anywhere; }
+.session { display: grid; gap: 12px; padding: 14px; border: 1px solid #3c5a49; border-radius: 14px; background: #0f1512; overflow-wrap: anywhere; }
 .session.done { border-color: var(--green); }
-.session .top { display: flex; align-items: center; gap: 12px; }
+.session .top { display: flex; align-items: center; gap: 12px; margin: 0; }
 .session .about { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .session .steward { font-weight: 600; }
 .session.gone .steward { color: var(--dim); }
@@ -81,27 +176,27 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 .session .plan { display: grid; gap: 6px; }
 .session .plan-top { display: flex; justify-content: space-between; gap: 12px; font-size: 0.85rem; color: var(--dim); }
-.session .bar { height: 6px; border-radius: 3px; background: #22302a; overflow: hidden; }
+.session .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .session .bar > div { height: 100%; background: var(--green); }
 .session .step { font-weight: 500; }
 
-.session .lately { border-top: 1px solid #22302a; padding-top: 10px; }
+.session .lately { border-top: 1px solid var(--line); padding-top: 10px; }
 .session h3 { margin: 0 0 4px; font-size: 0.8rem; font-weight: 600; color: var(--dim); }
 .session ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.9rem; }
 .session ol li { display: flex; justify-content: space-between; gap: 12px; }
 .session .when { flex: none; color: var(--dim); }
 
 .session .points { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
-.session .reply { border-top: 1px solid #22302a; padding-top: 8px; }
+.session .reply { border-top: 1px solid var(--line); padding-top: 8px; }
 .session .reply summary { cursor: pointer; color: var(--green); min-height: 32px; }
-.session .reply p { margin: 8px 0 0; color: #c9d6cf; font-size: 0.9rem; white-space: pre-wrap; }
+.session .reply p { margin: 8px 0 0; color: var(--soft); font-size: 0.9rem; white-space: pre-wrap; }
 
 .session .actions { display: flex; gap: 8px; }
 .session .actions button { flex: 1; min-height: 44px; }
 .session .actions .seen { color: var(--green); background: transparent; border: 1px solid var(--green); }
 
 /* What a session needs from you: a card that stands out from the rest of the page. */
-.asked { border: 1px solid var(--green); display: grid; gap: 14px; padding: 16px; }
+.asked { background: var(--panel); border-radius: 14px; border: 1px solid var(--green); display: grid; gap: 14px; padding: 16px; }
 .asked .bringer { display: flex; align-items: center; gap: 14px; }
 .asked .about { display: grid; gap: 2px; min-width: 0; }
 .asked h2 { margin: 0; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.08em; color: var(--green); }
@@ -115,7 +210,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .asked .option .note { color: #1e3a28; }
 .asked .option + .option { color: #e6efe9; background: transparent; border: 1px solid #3c5a49; }
 .asked .option + .option .note { color: var(--dim); }
-.asked .defer { justify-self: center; min-height: 44px; color: var(--green); background: transparent; text-decoration: underline; }
+.asked .defer { justify-self: center; min-height: 44px; color: var(--green); background: transparent; border: 0; text-decoration: underline; }
 
 .debug h2 { margin: 10px 0 4px; font-size: 0.9rem; font-weight: 600; color: var(--dim); }
 .debug ol { margin: 0; padding: 0; list-style: none; font: 0.75rem ui-monospace, Consolas, monospace; }

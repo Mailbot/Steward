@@ -54,10 +54,26 @@ export class PreviewDisplay implements Display {
       previewLines(t.content, t.w - 2 * inset)
         .slice(0, linesIn(t.h - 2 * top))
         .forEach((line, i) => {
-          for (const p of placed(line)) ctx.fillText(p.word, t.x + inset + p.x, t.y + top + 3 + i * LINE, p.w);
+          for (const p of placed(line)) drawWord(ctx, p, t.x + inset, t.y + top + 3 + i * LINE);
         });
     }
   }
+}
+
+/** A word in its place, from where the glasses start it. One narrower in this font than on the
+ * glasses is spaced out a little towards its width, so the gaps between words stay even; one wider
+ * is drawn narrower to fit. */
+function drawWord(ctx: CanvasRenderingContext2D, p: { word: string; x: number; w: number }, x: number, y: number): void {
+  const spare = p.w - ctx.measureText(p.word).width;
+  const letters = [...p.word].length;
+  if (spare <= 0 || letters < 2 || !('letterSpacing' in ctx)) {
+    ctx.fillText(p.word, x + p.x, y, p.w);
+    return;
+  }
+  const each = Math.min(spare / letters, 1.5);
+  ctx.letterSpacing = `${each}px`;
+  ctx.fillText(p.word, x + p.x, y, p.w);
+  ctx.letterSpacing = '0px';
 }
 
 /** Each line as the glasses break it, the spaces it starts with kept (they set it in, or centre it). */

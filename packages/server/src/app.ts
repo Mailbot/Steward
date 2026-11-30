@@ -418,6 +418,9 @@ export function createApp(opts: AppOptions): Handler {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     if (url.pathname === '/health') return json(200, { ok: true });
+    // What a page needs before it has a token: where to sign in for one (null: nowhere, it is set
+    // on the server).
+    if (url.pathname === '/api/about') return req.method === 'GET' ? json(200, { signIn }) : problem(405, `${req.method} not allowed on /api/about`, { Allow: 'GET' });
     if (url.pathname === '/api/link' || url.pathname.startsWith('/api/link/')) return link(req, url);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       const game = await gameFor(req, url);

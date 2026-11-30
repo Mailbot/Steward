@@ -8,17 +8,19 @@
 // game's are the theme's, and come with its pack. The settings choose where to play: your own
 // server, or Steward Cloud with the token you get by signing in there (the page says where, once
 // the cloud has said). The debug panel shows the latest model calls, decisions and pictures sent
-// while it is open. In the Even app the glasses' microphone hears your own words, to answer in
+// while it is open, and the log. Without a token (or with one turned away) the page is a way in:
+// a link to sign in, which comes back here ready to play, or a box to paste a token. Out of reach,
+// it says so and keeps trying; paused while no one played, it says a move carries on. In the Even app the glasses' microphone hears your own words, to answer in
 // them where a session allows it; in a browser there is none.
 
 import { waitForEvenAppBridge, type EvenAppBridge } from '@evenrealities/even_hub_sdk';
 import { bitmap, drawSprite, sizeOf } from '@steward/art';
 import { METERS, isDifficulty, type AnnouncementView, type ClientPack, type DebugEntries, type Difficulty, type PlanView, type ReportView, type SessionView, type WorkView } from '@steward/engine';
-import { TokenNeeded, httpApi, type StewardApi } from './api.ts';
+import { TokenNeeded, httpApi, signInOf, type StewardApi } from './api.ts';
 import { debugPanel } from './debug.ts';
 import { GlassesDisplay, type PictureSent } from './display.ts';
 import { rgba } from './draw.ts';
-import { Game, type Display } from './game.ts';
+import { Game, type Display, type Status } from './game.ts';
 import { actionOf, Debounce, pcmOf, type Action } from './input.ts';
 import { BrowserMicrophone, GlassesMicrophone } from './microphone.ts';
 import { GREEN, PreviewDisplay } from './preview.ts';
@@ -68,10 +70,17 @@ function storeOf(bridge: EvenAppBridge | null): Store {
   };
 }
 
+/** The page's title, and the tab's: the theme's name, and whether the game is paused. */
+let paused = false;
+function showTitle(): void {
+  const name = $('title').textContent || 'Steward';
+  document.title = paused ? `Paused · ${name}` : name;
+}
+
 /** The page in the theme's name and words. */
 function showTheme(pack: ClientPack): void {
   $('title').textContent = pack.name;
-  document.title = pack.name;
+  showTitle();
   const lex = pack.lexicon;
   const labels = METERS.map((m) => pack.meters[m].label).join(', ');
   $('help-choose').textContent =
@@ -268,15 +277,70 @@ function showWhere(where: Where): void {
   $('cloud').hidden = where !== 'cloud';
 }
 
-/** Where to sign in for a Steward Cloud token, as the cloud said. */
+/** In the Even app's WebView (not a browser). */
+let inApp = false;
+
+/** Where to sign in for a Steward Cloud token, as the cloud said: in the settings, the top line's
+ * Account link and the sessions card's. */
 function showSignIn(address: string): void {
   const url = signInAddress(address);
   if (!url) {
     $('sign-in').textContent = "Sign in on the server's own page to get your token, then put it here.";
     return;
   }
-  const link = Object.assign(document.createElement('a'), { href: url.href, target: '_blank', rel: 'noopener', textContent: url.host });
-  $('sign-in').replaceChildren('Sign in at ', link, ' to get your token, then put it here.');
+  const link = Object.assign(document.createElement('a'), { href: url.href, target: '_blank', rel: 'noopener', textContent: 'the Steward Cloud sign-in page' });
+  $('sign-in').replaceChildren('Get your token on ', link, ', then put it here.');
+  // In the Even app a link would take the app's own page away: it opens beside it.
+  const out = (a: HTMLAnchorElement, href: string) => Object.assign(a, { href, hidden: false, ...(inApp ? { target: '_blank', rel: 'noopener' } : {}) });
+  out($<HTMLAnchorElement>('account'), url.href);
+  out($<HTMLAnchorElement>('sessions-how'), `${url.href.replace(/#.*$/, '')}#claude-code`);
+}
+
+/** The sign-in page, asked to come straight back to the game once you're signed in. */
+function signInAndBack(url: URL): string {
+  const back = new URL(url.href);
+  back.searchParams.set('play', '1');
+  return back.href;
+}
+
+/** The page as things stand: the way in without a token, a word while out of reach or paused, and
+ * the controls dimmed until there's a game. */
+function showStatus(s: Status, cloud: boolean, serverName: () => string): void {
+  const page = $('page');
+  page.classList.toggle('starting', s.kind === 'opening' || s.kind === 'waking');
+  page.classList.toggle('gated', s.kind === 'token');
+  page.classList.toggle('paused', s.kind === 'paused');
+  paused = s.kind === 'paused';
+  showTitle();
+  $('paused').hidden = !paused;
+  $('own-instead').hidden = !(s.kind === 'token' && cloud);
+
+  $('trouble').hidden = s.kind !== 'out';
+  if (s.kind === 'out') {
+    $('trouble-text').textContent = cloud
+      ? "Can't reach Steward Cloud. Your connection may have dropped, or the server is restarting. It keeps trying, and your game is kept."
+      : `Can't reach the server at ${serverName()}. It keeps trying.`;
+  }
+
+  $('gate').hidden = s.kind !== 'token';
+  if (s.kind !== 'token') return;
+  if (s.signIn) showSignIn(s.signIn);
+  const way = s.signIn ? signInAddress(s.signIn) : null;
+  $('gate').classList.toggle('turned', s.given);
+  $('gate-title').textContent = s.given ? "Your saved token wasn't accepted" : way ? 'Sign in to play' : 'This server needs its token';
+  $('gate-text').textContent = s.given
+    ? way ? 'It may be from before tokens were renewed. Sign in again for a fresh one: your game is still there.' : 'Check the token in the settings, or paste the right one here.'
+    : !way ? 'It was started with a token (STEWARD_TOKEN). Put it in here to play.'
+    : inApp ? "Sign in on Steward Cloud's page to get your token, then paste it here."
+    : "Steward Cloud keeps a game for each player. Sign in and you'll come straight back here, ready to play.";
+  const button = $<HTMLAnchorElement>('gate-sign-in');
+  button.hidden = !way;
+  $('gate-or').hidden = !way;
+  $('gate-hint').textContent = way ? "It's on the sign-in page, under On your G2 glasses." : '';
+  if (way) {
+    Object.assign(button, inApp ? { href: way.href, target: '_blank', rel: 'noopener' } : { href: signInAndBack(way) });
+    button.textContent = s.given ? 'Sign in again' : inApp ? 'Get your token' : 'Sign in to Steward Cloud';
+  }
 }
 
 /** How often the open debug panel asks the server again. */
@@ -356,9 +420,10 @@ async function main(): Promise<void> {
   const glassesMicrophone = bridge ? new GlassesMicrophone(bridge, log) : null;
   const microphone = glassesMicrophone ?? new BrowserMicrophone(globalThis, log);
   pictureSent = debugPanelOn(() => api, () => glasses?.sent ?? []);
-  $('where').textContent = bridge
-    ? 'On your G2, with the ring: swipe up for ▲, down for ▼, hold for your sessions, double tap to leave.'
-    : 'Not in the Even app: play it here.';
+  inApp = !!bridge;
+  $('page').classList.toggle('app', inApp);
+  $('where').hidden = !bridge;
+  $('where').textContent = 'On your G2, with the ring: swipe up for ▲, down for ▼, hold for your sessions, double tap to leave.';
   const game: Game = new Game(api, displays, {
     log,
     onTheme: (pack) => {
@@ -374,8 +439,11 @@ async function main(): Promise<void> {
     onError: (e) => {
       if (e instanceof TokenNeeded && e.signIn) showSignIn(e.signIn);
     },
+    onStatus: (s) => showStatus(s, settings.where === 'cloud' && !!cloud, () => settings.server || "this page's server"),
+    outOfReachRetryMs: 5000,
     microphone,
   });
+  $('trouble-retry').addEventListener('click', () => void game.retry());
   const act = (a: Action) => void game.act(a);
 
   if (bridge) {
@@ -422,14 +490,49 @@ async function main(): Promise<void> {
   token.value = settings.token ?? '';
   cloudToken.value = settings.cloudToken ?? '';
   const playingText = () => (settings.where === 'cloud' && cloud ? 'on Steward Cloud' : `at ${settings.server || "this page's server"}`);
+  const showWhereNow = () => {
+    $('where-now').textContent = settings.where === 'cloud' && cloud ? 'Steward Cloud' : settings.server ? (signInAddress(settings.server)?.host ?? settings.server) : "this page's server";
+  };
+  /** Where the game is played asks where to sign in for a token, for the links that need it. */
+  const askSignIn = async () => {
+    const at = await signInOf(playing(settings, cloud).server);
+    if (at) showSignIn(at);
+  };
+  const play = async () => {
+    server.value = settings.server;
+    token.value = settings.token ?? '';
+    cloudToken.value = settings.cloudToken ?? '';
+    showWhereNow();
+    log(`playing ${playingText()}`);
+    api = connect();
+    void askSignIn();
+    await game.useApi(api);
+    await fillThemes(game);
+  };
   $('settings').addEventListener('submit', async (e) => {
     e.preventDefault();
     settings = await saveSettings(store, { where: chosen(), server: server.value, token: token.value, cloudToken: cloudToken.value });
-    server.value = settings.server;
-    log(`playing ${playingText()}`);
-    api = connect();
-    await game.useApi(api);
-    await fillThemes(game);
+    $<HTMLDetailsElement>('where-to').open = false;
+    await play();
+  });
+  // A token pasted at the way in: for the server played now.
+  $('gate-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const given = $<HTMLInputElement>('gate-token').value.trim();
+    if (!given) return $('gate-token').focus();
+    const forCloud = settings.where === 'cloud' && !!cloud;
+    settings = await saveSettings(store, { ...settings, ...(forCloud ? { cloudToken: given } : { token: given }) });
+    $<HTMLInputElement>('gate-token').value = '';
+    await play();
+  });
+  $('own-instead-button').addEventListener('click', () => {
+    const own = whereChoices.find((r) => r.value === 'own');
+    if (own) own.checked = true;
+    showWhere('own');
+    const details = $<HTMLDetailsElement>('where-to');
+    details.open = true;
+    details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    server.focus();
   });
   theme.addEventListener('change', async () => {
     log(`switching to the theme "${theme.value}"`);
@@ -445,7 +548,11 @@ async function main(): Promise<void> {
     if (game.state) showDifficulty(game.state.difficulty);
   });
 
-  log(playing(settings, cloud).server ? `the game ${playingText()}` : 'no server set: set one below');
+  showWhereNow();
+  void askSignIn();
+  log(playing(settings, cloud).server ? `the game ${playingText()}` : 'no server set: set one in Where to play');
+  // A first state that's slow to come is a server waking up: the screen says so.
+  setTimeout(() => game.slow(), 1500);
   await game.start();
   // In a browser, a tab out of sight stops asking the server, as the glasses do when Steward is
   // left; back in sight, it asks again. (In the Even app the phone's screen may be off while the

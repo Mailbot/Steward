@@ -4,7 +4,7 @@
 // its hash, and every failure said in words the glasses can show.
 
 import { describe, expect, it } from 'vitest';
-import { Paused, TokenNeeded, httpApi } from '../src/api.ts';
+import { Paused, TokenNeeded, httpApi, signInOf } from '../src/api.ts';
 import { FANTASY, chronicle, state } from './helpers.ts';
 
 interface Asked {
@@ -125,7 +125,7 @@ describe('the API', () => {
     expect(await said(() => new Response('Payload Too Large', { status: 413 }))).toBe('that was too long to send');
     expect(await said(() => json({ words: 'Use SQLite' }))).toBe('the server answered nonsense');
     expect(await said(() => json({ text: '' }))).toBe('heard: ');
-    expect(await said(() => Promise.reject(new TypeError('Failed to fetch')))).toBe('no connection (Failed to fetch)');
+    expect(await said(() => Promise.reject(new TypeError('Failed to fetch')))).toBe('no connection');
     // Plain words of its own only for writing down what was said.
     const other = fakeFetch(() => new Response('', { status: 503 }));
     await expect(httpApi('', null, { fetch: other.fetch }).answerText('a1', 'Use SQLite')).rejects.toThrow('the server said 503');
@@ -158,11 +158,11 @@ describe('the API', () => {
       const { fetch } = fakeFetch(answer);
       return httpApi('', 'x', { fetch, timeoutMs: 50 }).state().then(() => 'answered', (e: Error) => e.message);
     };
-    expect(await said(() => json({ error: 'this server needs its token' }, 401))).toBe('wrong or missing token');
+    expect(await said(() => json({ error: 'this server needs its token' }, 401))).toBe("That token didn't work: check it in the settings");
     expect(await said(() => json({ error: 'something went wrong on the server; it has been logged' }, 500))).toBe('something went wrong on the server; it has been logged');
     expect(await said(() => new Response('nope', { status: 404 }))).toBe('the server said 404');
     expect(await said(() => new Response('<html>', { status: 200 }))).toBe('the server answered nonsense');
-    expect(await said(() => Promise.reject(new TypeError('Failed to fetch')))).toBe('no connection (Failed to fetch)');
+    expect(await said(() => Promise.reject(new TypeError('Failed to fetch')))).toBe('no connection');
     expect(await said(later(500, () => json(state())))).toBe('no answer in time');
   });
 
@@ -170,8 +170,25 @@ describe('the API', () => {
     const { fetch } = fakeFetch(() => json({ error: 'sign in to get your token', signIn: 'https://sign-in.example/start' }, 401));
     const failed = await httpApi('', null, { fetch }).state().catch((e: unknown) => e);
     expect(failed).toBeInstanceOf(TokenNeeded);
-    expect((failed as TokenNeeded).message).toBe('sign in at sign-in.example to get your token');
+    expect((failed as TokenNeeded).message).toBe('Sign in to play: your token is on the sign-in page');
     expect((failed as TokenNeeded).signIn).toBe('https://sign-in.example/start');
+    expect((failed as TokenNeeded).given).toBe(false);
+    // A token sent and turned away: it's the token that's wrong, and signing in again mends it.
+    const wrong = await httpApi('', 'old', { fetch }).state().catch((e: unknown) => e);
+    expect(wrong).toMatchObject({ given: true, message: "That token didn't work: sign in again for a new one" });
+  });
+
+  it('asks where to sign in without a token, and makes do without an answer', async () => {
+    const asked: string[] = [];
+    const answer = (body: unknown, status = 200) => (async (url: RequestInfo | URL) => {
+      asked.push(String(url));
+      return new Response(JSON.stringify(body), { status });
+    }) as typeof fetch;
+    expect(await signInOf('https://game.example/', answer({ signIn: 'https://sign-in.example' }))).toBe('https://sign-in.example');
+    expect(asked).toEqual(['https://game.example/api/about']);
+    expect(await signInOf('', answer({ signIn: null }))).toBeNull();
+    expect(await signInOf('', answer({ error: 'not found' }, 404))).toBeNull();
+    expect(await signInOf('', (() => Promise.reject(new TypeError('Failed to fetch'))) as typeof fetch)).toBeNull();
   });
 
   it('tells a held request turned away as paused from one that failed', async () => {
