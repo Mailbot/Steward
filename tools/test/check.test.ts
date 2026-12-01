@@ -9,7 +9,7 @@ import { checkCommand } from '../src/check.ts';
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const FANTASY = join(ROOT, 'themes', 'fantasy');
 const STUB = join(ROOT, 'packages', 'engine', 'test', 'fixtures', 'stub');
-const TMP = join(ROOT, '.tmp', 'check-test');
+const TMP = join(ROOT, '.tmp', `check-test-${process.pid}`);
 
 function run(...args: string[]) {
   const out: string[] = [];

@@ -13,7 +13,7 @@ import { drawSheet, encodePng, sheetCommand } from '../src/sheet.ts';
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const FANTASY = join(ROOT, 'themes', 'fantasy');
 const STUB = join(ROOT, 'packages', 'engine', 'test', 'fixtures', 'stub');
-const TMP = join(ROOT, '.tmp', 'sheet-test');
+const TMP = join(ROOT, '.tmp', `sheet-test-${process.pid}`);
 
 afterEach(() => rmSync(TMP, { recursive: true, force: true }));
 
