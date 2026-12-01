@@ -6,6 +6,10 @@ Steward is a game for Even Realities G2 glasses. Someone comes before you with a
 
 The setting comes from a theme. Steward ships with five: `fantasy` (The Crooked Crown, a whimsical kingdom), `starship` (Tiny Bridge, a shabby starship), `ashen` (The Ashen Throne, a dying star-dominion under an Emperor who cannot stay dead: dark, cruel and bloody), `crawl` (Dungeon Crawler World, a lethal game show in a dungeon under the Earth, broadcast to the galaxy: you lead a party of survivors down floor by floor, and the stairs only go down) and `neon` (Neon District, a rain-soaked megacity where the corporations own the sky: you are the Boss of one city block, running it from a rooftop office). You can add your own.
 
+## Play it now
+
+[stewardplay.com](https://stewardplay.com) runs Steward for you, with nothing to set up. Sign in there and play in your browser. On your glasses, scan the code the sign-in page shows in the Even app's developer mode. To play while Claude Code works, [add the plugin](#play-while-claude-code-works).
+
 ## Run it
 
 You need Docker. From the repository:
@@ -145,7 +149,7 @@ That writes `packages/client/steward.ehpk`. You can still change the server (und
 
 ## Steward Cloud
 
-Steward Cloud runs the game for you, so there is no server or model to set up. Each player signs in on its sign-in page and gets a token, and plays their own game with it. It is deployed from its own repository, Steward-hosted.
+Steward Cloud runs the game for you at [stewardplay.com](https://stewardplay.com), so there is no server or model to set up. Each player signs in there and gets a token, and plays their own game with it. It is deployed from its own repository, Steward-hosted.
 
 The settings on the phone offer it beside your own server when the app is built with its address. Pack an app for the cloud with `STEWARD_CLOUD=https://<cloud address> npm run pack --workspace packages/client` (add `STEWARD_SERVER` too, and the app can play either). For the image, set `STEWARD_CLOUD` in `.env` before `docker compose build`.
 
