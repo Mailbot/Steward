@@ -335,7 +335,9 @@ export class Work {
         this.using(s, text(input.tool_name), input.tool_input);
         break;
       case 'PostToolUse':
-        this.using(s, text(input.tool_name), input.tool_input);
+        // A question answered: Claude takes up the answer, and is no longer asking.
+        if (text(input.tool_name) === 'AskUserQuestion') this.doing(s, 'thinking');
+        else this.using(s, text(input.tool_name), input.tool_input);
         this.reportIfDue(s);
         break;
       case 'PermissionRequest':

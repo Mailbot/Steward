@@ -233,6 +233,9 @@ describe('a question', () => {
       hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: { ...question, answers: { 'Which framework?': 'Svelte' } } },
     });
     expect((await t.call('POST', '/api/answer', { announcement: asked.id, choice: 0 })).status).toBe(409);
+    // Once Claude has the answer, the session is no longer said to be asking.
+    await t.hook('PostToolUse', 's1', { tool_name: 'AskUserQuestion', tool_input: question });
+    expect((await t.state()).work.sessions[0].activity).toBe('thinking');
   });
 
   it('is left to the keyboard when sent back, when it waits too long, or when nobody is watching', async () => {
