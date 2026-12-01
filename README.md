@@ -61,6 +61,8 @@ A few days into the first reign the herald announces a major story: a long arc i
 
 Steward can follow your Claude Code sessions. Each session gets a Steward, named in the theme's own words, who does the work while you hold court. The front page lists your sessions; open one, and its theme's realm is the one you play.
 
+![A visitor answered while a Claude Code session works, then its question answered from the glasses](docs/images/steward-question.gif)
+
 - **While it works,** a bubble along the foot of the screen shows its Steward, how far through its plan it is ("3 of 7") or how long it has been at it, and what it is doing right now ("running npm test", "changing menu.ts") with the step of the plan it is on. The Steward's name stays put; words too long for the bubble move through it a word at a time. Its Steward reports to court when Claude starts a new step of its plan, or every five minutes, with the step it is on and what it is doing, and every so often a petitioner's worry quietly echoes the work.
 - **When it needs you,** the game stops for an announcement: Claude's question with its own options, or leave to use a tool. It opens on what Claude asks, all of it: swipe to scroll, tap for the list of answers. There, swipe between the question, each answer and Confirm. Tap an answer to choose it; one too long for its line opens so you can read the whole of it (tap again to go back). Then tap Confirm to send the answer chosen. Hold to answer at the keyboard instead. Nothing in the game moves until it's answered.
 - **When a turn ends,** its Steward reports what it said, in brief, read and answered the same way. Carry on, or call the work done, which ends the reign with honour. If you weren't playing then, the box says it's done, with a line of summary, until you tap for the whole report: how long it took, how many files changed, and its main points. The phone shows each session's plan, what it did lately, and Claude's whole reply.
@@ -149,7 +151,7 @@ That writes `packages/client/steward.ehpk`. You can still change the server (und
 
 ## Steward Cloud
 
-Steward Cloud runs the game for you at [stewardplay.com](https://stewardplay.com), so there is no server or model to set up. Each player signs in there and gets a token, and plays their own game with it. It is deployed from its own repository, Steward-hosted.
+Steward Cloud runs the game for you at [stewardplay.com](https://stewardplay.com), so there is no server or model to set up. Each player signs in there and gets a token, and plays their own game with it. It runs from a separate, private repository.
 
 The settings on the phone offer it beside your own server when the app is built with its address. Pack an app for the cloud with `STEWARD_CLOUD=https://<cloud address> npm run pack --workspace packages/client` (add `STEWARD_SERVER` too, and the app can play either). For the image, set `STEWARD_CLOUD` in `.env` before `docker compose build`.
 
