@@ -6,7 +6,7 @@
       "type": "string",
       "title": "Steward server",
       "description": "Where your game runs. Leave it as it is for Steward Cloud; for a server of your own, its address, such as http://localhost:8090.",
-      "default": "https://steward-game.icyrock-968c3f81.australiaeast.azurecontainerapps.io",
+      "default": "https://play.stewardplay.com",
       "required": false
     },
     "token": {

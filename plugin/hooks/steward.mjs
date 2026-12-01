@@ -17,7 +17,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const CLOUD = 'https://steward-game.icyrock-968c3f81.australiaeast.azurecontainerapps.io';
+const CLOUD = 'https://play.stewardplay.com';
 /** How long a question, a request for permission or the end of a turn may wait for you (the server
  * gives up first). */
 const ASK_MS = 235_000;
